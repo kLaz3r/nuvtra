@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { posts, savedPosts } from "~/server/db/schema";
+import { getVisibleCommentCounts } from "~/server/post-stats";
 import { getUserFromRequest } from "~/server/session";
 
 type SavedCursor = { timestamp?: unknown; id?: unknown };
@@ -67,27 +68,20 @@ export async function GET(request: Request) {
       ),
       with: {
         author: true,
-        comments: {
-          with: {
-            author: {
-              columns: {
-                id: true,
-                username: true,
-                avatar: true,
-                location: true,
-                verified: true,
-              },
-            },
-          },
-        },
         likes: true,
       },
     });
+    const commentCounts = await getVisibleCommentCounts(postIds);
     const postById = new Map(fullPosts.map((post) => [post.id, post]));
     const orderedPosts = postIds
       .map((id) => postById.get(id))
       .filter((post): post is NonNullable<typeof post> => Boolean(post))
-      .map((post) => ({ ...post, saved: true, suggested: false }));
+      .map((post) => ({
+        ...post,
+        saved: true,
+        suggested: false,
+        commentsCount: commentCounts.get(post.id) ?? 0,
+      }));
 
     const last = pageSaved[pageSaved.length - 1];
     const nextCursor =

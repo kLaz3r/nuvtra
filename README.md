@@ -82,6 +82,7 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Notification lifecycle** — unliking/unfollowing removes the corresponding notification so a later re-like/re-follow creates a fresh notification while partial unique indexes still prevent duplicates during an active relationship.
 - **Admin Dashboard** — role-protected `/admin` dashboard with platform stats, report queue actions (review/dismiss/hide/restore content), user management (verify/unverify, promote/demote, soft-delete/restore), and navbar shortcut for admins.
 - **Security hardening** — database-backed rate limiting for sign-in/sign-up/comments/post creation/uploads, same-origin CSRF checks on mutating API requests, magic-byte image validation on server-side uploads, server-side authorization audit, session-token stripping from auth API responses, and account data export + deletion controls in Settings.
+- **Performance & monitoring** — 60s cached public profiles (`unstable_cache`), optimized Next.js image delivery (AVIF/WebP, long cache TTL, responsive `sizes`, lazy avatars), reduced feed queries (single comment-count aggregation instead of nested comment payloads, no profile query on feed mount, view tracking only on post detail), admin database query monitor (normalized query shapes, no params), and loading skeletons + error boundaries across routes.
 - **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -463,6 +464,7 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/admin/moderate` | Set moderation status on a post/comment (admin only) |
 | `POST` | `/api/admin/reports/update` | Review/dismiss/reopen a report (admin only) |
 | `POST` | `/api/admin/users/update` | Verify, change role, soft-delete/restore a user (admin only) |
+| `GET` | `/api/admin/db-monitor` | In-memory DB query monitor metrics (admin only) |
 | `GET` | `/api/posts/get/[post-id]` | Post detail with author, likes, and first 20 comments + `commentsNextCursor` |
 | `POST` | `/api/comments/create` | Comment on a post (trimmed, 1–1000 chars) |
 | `POST` | `/api/comments/delete` | Delete own comment |
@@ -503,6 +505,7 @@ Testing is split into three layers:
 - **Safety & moderation:** report uniqueness/self-block prevention, block filtering of feeds/suggestions/messages, unlike/re-like notification lifecycle, moderated content filtering, soft-deletion of posts/accounts, DB content-length constraints, and private profile setting persistence.
 - **Admin dashboard APIs:** non-admin rejection (`403`), stats/reports/users listing, post/comment moderation changes, report status updates, user verification/role/soft-delete/restore, and self-demotion protection.
 - **Security:** rate-limit allow/block (`429` + `Retry-After`), post/comment creation rate limiting, same-origin CSRF middleware checks, spoofed-image content rejection + valid server upload, and data export excluding credentials/tokens.
+- **Performance:** database query monitor shape/redaction checks, feed response uses aggregated `commentsCount`, and loading/error UX is implemented at route level.
 
 ### Run locally
 
@@ -541,6 +544,14 @@ pnpm build          # production build verification
 ```
 
 `lint` and `typecheck` are separate scripts so each can run independently in CI; `check` simply runs both. Linting uses the ESLint CLI directly instead of `next lint`, which is deprecated in newer Next.js releases.
+
+### Performance notes
+
+- **Profile caching:** public profile data (`src/server/profiles.ts`) is cached for 60 seconds with `unstable_cache`/tag `profiles`; profile mutations may take up to 60s to reflect in cached views.
+- **Image delivery:** `next.config.js` enables AVIF/WebP and a 31-day minimum cache TTL; post grids, avatars, story images and previews pass responsive `sizes`/quality; Radix avatar images load lazily with async decoding.
+- **Feed efficiency:** the feed page uses the Better Auth session instead of fetching `/api/users/get` on mount; feed/search/saved/collection APIs return `commentsCount` via one grouped count query instead of embedding every comment; per-post view tracking runs on post detail only to avoid N+1 requests while scrolling.
+- **DB monitoring:** Drizzle logs normalized query shapes into an in-memory ring buffer (parameters are never stored; string literals are masked). View metrics in `/admin` or `GET /api/admin/db-monitor`; set `DB_MONITOR_LOG=true` for structured console logs.
+- **Resilience UX:** route-level `loading.tsx` skeletons and global/profile/post `error.tsx` boundaries handle slow or failed renders.
 
 ### Security notes
 
@@ -609,6 +620,8 @@ pnpm dlx vercel --prod
 - Direct messages use polling (4–5s intervals) rather than WebSockets/Realtime.
 - Scheduled posts are published lazily when feed/search/detail/creator queries run (no dedicated cron worker yet).
 - Analytics count unique viewers per post/profile (not raw repeat impressions).
+- Profile cache is time-based (60s) with no active tag invalidation on every mutation.
+- In-memory DB query monitor metrics are per server instance and reset on cold starts.
 - Admin access is controlled by `users.role` (`user` / `admin`). The existing project owner account was promoted to admin; additional admins can be promoted from `/admin` or via SQL.
 - Soft-deleted accounts revoke sessions and cannot sign in again; admins can restore them from `/admin`, though data-retention policies remain manual.
 - Email verification, password reset, and OAuth providers are not implemented yet.

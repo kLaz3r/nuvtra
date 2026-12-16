@@ -158,6 +158,8 @@ const SettingsPage = () => {
             src={formData.avatar ?? "/default-avatar.png"}
             alt="avatar"
             fill
+            sizes="(max-width: 768px) 112px, 192px"
+            quality={70}
             className="rounded-full object-cover"
           />
           <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 transform">

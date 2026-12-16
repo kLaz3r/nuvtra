@@ -27,6 +27,8 @@ const AvatarImage = React.forwardRef<
   <AvatarPrimitive.Image
     alt="Avatar"
     ref={ref}
+    loading="lazy"
+    decoding="async"
     className={cn("aspect-square h-full w-full", className)}
     {...props}
   />

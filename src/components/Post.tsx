@@ -30,6 +30,7 @@ export type Post = {
   suggested?: boolean;
   hashtags?: string[];
   author: User;
+  commentsCount?: number;
   comments: {
     id: string;
     content: string;
@@ -51,10 +52,17 @@ export type Post = {
   }[];
 };
 
-export const Post = ({ post }: { post: Post }) => {
+export const Post = ({
+  post,
+  trackView = false,
+}: {
+  post: Post;
+  trackView?: boolean;
+}) => {
   if (!post) {
     return null;
   }
+  const commentsCount = post.commentsCount ?? post.comments.length;
   const media =
     post.mediaUrls && post.mediaUrls.length > 0
       ? post.mediaUrls
@@ -64,7 +72,7 @@ export const Post = ({ post }: { post: Post }) => {
 
   return (
     <div className="flex min-h-32 w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-6 shadow-post md:max-w-[650px]">
-      <PostViewTracker postId={post.id} />
+      {trackView && <PostViewTracker postId={post.id} />}
       <div className="flex w-full items-center justify-between">
         <a href={`/user/${post.author.id}`} className="flex items-center gap-4">
           <Avatar>
@@ -86,7 +94,7 @@ export const Post = ({ post }: { post: Post }) => {
           <InteractionButtons
             likes={post.likes}
             postId={post.id}
-            commentsNum={post.comments.length}
+            commentsNum={commentsCount}
             mediaQuery="hidden md:flex"
           />
         </div>
@@ -127,7 +135,12 @@ export const Post = ({ post }: { post: Post }) => {
                 src={url}
                 alt={`post media ${index + 1}`}
                 fill
-                sizes="(max-width: 768px) 300px, 600px"
+                sizes={
+                  media.length === 1
+                    ? "(max-width: 768px) 100vw, 650px"
+                    : "(max-width: 768px) 50vw, 325px"
+                }
+                quality={75}
                 style={{ objectFit: "cover" }}
               />
             </div>
@@ -143,7 +156,7 @@ export const Post = ({ post }: { post: Post }) => {
       <InteractionButtons
         likes={post.likes}
         postId={post.id}
-        commentsNum={post.comments.length}
+        commentsNum={commentsCount}
         mediaQuery="md:hidden"
       />
     </div>

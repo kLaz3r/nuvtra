@@ -4,6 +4,7 @@ import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { posts, users } from "~/server/db/schema";
 import { getBlockedUserIds } from "~/server/blocks";
+import { getVisibleCommentCounts } from "~/server/post-stats";
 import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import { getUserFromRequest } from "~/server/session";
 
@@ -106,13 +107,20 @@ export async function GET(request: Request) {
 
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
+    const commentCounts = await getVisibleCommentCounts(
+      page.map((post) => post.id),
+    );
+    const pageWithCounts = page.map((post) => ({
+      ...post,
+      commentsCount: commentCounts.get(post.id) ?? 0,
+    }));
     const last = page[page.length - 1];
     const nextCursor =
       hasMore && last
         ? encodeCursor({ timestamp: last.timestamp.toISOString(), id: last.id })
         : null;
 
-    return NextResponse.json({ posts: page, nextCursor });
+    return NextResponse.json({ posts: pageWithCounts, nextCursor });
   } catch (error) {
     console.error("Error fetching search results:", error);
     return NextResponse.json(

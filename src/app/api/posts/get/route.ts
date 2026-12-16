@@ -9,6 +9,7 @@ import {
 } from "~/server/db/schema";
 import { getBlockedUserIds } from "~/server/blocks";
 import { publishDueScheduledPosts } from "~/server/publish-scheduled";
+import { getVisibleCommentCounts } from "~/server/post-stats";
 import { getUserFromRequest } from "~/server/session";
 
 type FeedCursor = {
@@ -89,19 +90,6 @@ export async function GET(request: Request) {
         where: and(...conditions),
         with: {
           author: true,
-          comments: {
-            with: {
-              author: {
-                columns: {
-                  id: true,
-                  username: true,
-                  avatar: true,
-                  location: true,
-                  verified: true,
-                },
-              },
-            },
-          },
           likes: true,
         },
         orderBy: [desc(posts.timestamp), desc(posts.id)],
@@ -110,10 +98,11 @@ export async function GET(request: Request) {
 
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
-      const savedIds = await getSavedPostIds(
-        currentUser.id,
-        page.map((post) => post.id),
-      );
+      const pageIds = page.map((post) => post.id);
+      const [savedIds, commentCounts] = await Promise.all([
+        getSavedPostIds(currentUser.id, pageIds),
+        getVisibleCommentCounts(pageIds),
+      ]);
       const last = page[page.length - 1];
       const nextCursor =
         hasMore && last
@@ -128,6 +117,7 @@ export async function GET(request: Request) {
           ...post,
           saved: savedIds.has(post.id),
           suggested: false,
+          commentsCount: commentCounts.get(post.id) ?? 0,
         })),
         nextCursor,
       });
@@ -222,23 +212,13 @@ export async function GET(request: Request) {
       where: inArray(posts.id, ids),
       with: {
         author: true,
-        comments: {
-          with: {
-            author: {
-              columns: {
-                id: true,
-                username: true,
-                avatar: true,
-                location: true,
-                verified: true,
-              },
-            },
-          },
-        },
         likes: true,
       },
     });
-    const savedIds = await getSavedPostIds(currentUser.id, ids);
+    const [savedIds, commentCounts] = await Promise.all([
+      getSavedPostIds(currentUser.id, ids),
+      getVisibleCommentCounts(ids),
+    ]);
     const postById = new Map(fullPosts.map((post) => [post.id, post]));
     const relevanceById = new Map(
       pageRanked.map((row) => [row.id, Number(row.relevance ?? 0)]),
@@ -251,6 +231,7 @@ export async function GET(request: Request) {
         ...post,
         saved: savedIds.has(post.id),
         suggested: (relevanceById.get(post.id) ?? 0) > 0,
+        commentsCount: commentCounts.get(post.id) ?? 0,
       }));
 
     const last = pageRanked[pageRanked.length - 1];

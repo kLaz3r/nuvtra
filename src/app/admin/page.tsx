@@ -40,6 +40,11 @@ type Overview = {
   };
   reports: Report[];
   users: AdminUser[];
+  db: {
+    totalQueries: number;
+    byOperation: Record<string, number>;
+    recentQueries: { query: string; paramCount: number; at: string }[];
+  };
 };
 
 export default function AdminPage() {

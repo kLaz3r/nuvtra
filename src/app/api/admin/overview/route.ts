@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { getAdminFromRequest } from "~/server/admin";
+import { getDbMetrics } from "~/server/db/monitor";
 
 type ReportRow = {
   id: string;
@@ -145,6 +146,7 @@ export async function GET(request: Request) {
       },
       reports,
       users,
+      db: getDbMetrics(),
     });
   } catch (error) {
     console.error("Error loading admin overview:", error);

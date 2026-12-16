@@ -38,6 +38,7 @@ type RawPost = {
       location: string | null;
     };
   }[];
+  commentsCount?: number;
   likes: { id: string; userId: string; postId: string }[];
 };
 
@@ -55,6 +56,7 @@ function mapPost(raw: RawPost): Post {
       ...raw.author,
       createdAt: raw.author.createdAt,
     },
+    commentsCount: raw.commentsCount ?? (raw.comments ?? []).length,
     comments: (raw.comments ?? []).map((comment) => ({
       id: comment.id,
       content: comment.content,

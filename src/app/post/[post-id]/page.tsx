@@ -131,7 +131,7 @@ export default function PostPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-2 py-6 text-text">
       <div className="flex w-full max-w-[650px] flex-col items-center justify-between gap-4">
-        <Post post={post} />
+        <Post post={post} trackView />
         <CreateComment postId={postId} />
         <Comments
           comments={comments}

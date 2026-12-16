@@ -43,6 +43,7 @@ export type PostType = {
       verified?: boolean;
     };
   }[];
+  commentsCount?: number;
   likes: {
     id: string;
     userId: string;
@@ -166,6 +167,7 @@ export default function InfinitePosts({
                     avatar: null,
                     createdAt: "",
                   },
+              commentsCount: post.commentsCount ?? (post.comments ?? []).length,
               comments: (post.comments ?? []).map((comment) => ({
                 id: comment.id,
                 content: comment.content,

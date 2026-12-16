@@ -139,6 +139,8 @@ export function StoriesBar() {
                   src={imageUrl}
                   alt="story preview"
                   fill
+                  sizes="(max-width: 768px) 100vw, 448px"
+                  quality={75}
                   style={{ objectFit: "contain" }}
                 />
               </div>
@@ -223,6 +225,8 @@ export function StoriesBar() {
                 src={selected.imageUrl}
                 alt="story"
                 fill
+                sizes="(max-width: 768px) 100vw, 512px"
+                quality={75}
                 style={{ objectFit: "contain" }}
               />
             </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { FollowSuggestions } from "~/components/FollowSuggestions";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
 import InfinitePosts from "~/components/InfinitePosts.client";
@@ -30,33 +30,31 @@ type User = {
 type FeedTab = "for-you" | "following";
 
 const FeedPage = () => {
-  const { data: session, isPending } = useSession();
-  const user = session?.user;
-  const [loadingState, setLoadingState] = useState(true);
-  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const { data: session } = useSession();
+  const sessionUser = session?.user as
+    | {
+        id: string;
+        username?: string | null;
+        name?: string | null;
+        email?: string | null;
+        avatar?: string | null;
+        image?: string | null;
+      }
+    | undefined;
+  const currentUser: User | null = sessionUser
+    ? {
+        id: sessionUser.id,
+        username: sessionUser.username ?? sessionUser.name ?? "user",
+        email: sessionUser.email ?? "",
+        bio: "",
+        createdAt: "",
+        location: "",
+        avatar: sessionUser.avatar ?? sessionUser.image ?? null,
+      }
+    : null;
   const [activeTab, setActiveTab] = useState<FeedTab>("for-you");
 
-  useEffect(() => {
-    async function getData() {
-      if (isPending || !user) return null;
-      try {
-        const response = await fetch("/api/users/get", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: user.id }),
-        });
-        if (!response.ok) throw new Error("Failed to get data");
-        const data = (await response.json()) as User;
-        setCurrentUser(data);
-        setLoadingState(false);
-      } catch {
-        setCurrentUser(null);
-      }
-    }
-    void getData();
-  }, [user, isPending]);
-
-  if (!currentUser || loadingState) return null;
+  if (!currentUser) return null;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-2 py-6 text-text">
@@ -191,6 +189,8 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
                   src={url}
                   alt={`media ${index + 1}`}
                   fill
+                  sizes="(max-width: 768px) 50vw, 325px"
+                  quality={75}
                   style={{ objectFit: "cover" }}
                 />
                 <button

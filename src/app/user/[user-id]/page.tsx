@@ -1,166 +1,37 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
-import { and, eq, isNull, or, sql } from "drizzle-orm";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import FollowButton from "~/components/FollowButton";
 import { ProfileViewTracker } from "~/components/ProfileViewTracker";
-import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { Post } from "~/components/Post";
 import { Textarea } from "~/components/ui/textarea";
-import { db } from "~/server/db";
+import { VerifiedBadge } from "~/components/VerifiedBadge";
+import { getCachedProfile } from "~/server/profiles";
 import { getCurrentUser } from "~/server/session";
-import { posts, users } from "~/server/db/schema";
 
 export default async function UserProfile({
   params,
 }: {
-  params: Promise<string>;
+  params: Promise<{ "user-id": string }>;
 }) {
-  const slug = await params;
-  const userIdSlug = (slug as unknown as { "user-id": string })["user-id"];
-  const currentUser = await getCurrentUser();
+  const { "user-id": userIdSlug } = await params;
+  const [profile, currentUser] = await Promise.all([
+    getCachedProfile(userIdSlug),
+    getCurrentUser(),
+  ]);
+  if (!profile) notFound();
 
-  const user = await db.query.users.findFirst({
-    where: and(
-      isNull(users.deletedAt),
-      or(
-        eq(users.id, userIdSlug),
-        sql`lower(${users.username}) = ${userIdSlug.toLowerCase()}`,
-      ),
-    ),
-    with: {
-      posts: {
-        where: (posts, { and, eq, isNull }) =>
-          and(
-            eq(posts.status, "published"),
-            eq(posts.moderationStatus, "visible"),
-            isNull(posts.deletedAt),
-          ),
-      },
-      comments: true,
-      likes: true,
-      receivedNotifications: true,
-      createdNotifications: true,
-      followedBy: true,
-      following: true,
-    },
-  });
-  if (!user) {
-    notFound();
-  }
-
+  const { user, followerIds, followerDetails, followingDetails } = profile;
   const isFollowing = Boolean(
-    currentUser &&
-      user.followedBy.some((follow) => follow.followerId === currentUser.id),
+    currentUser && followerIds.includes(currentUser.id),
   );
   const canViewContent =
     !user.isPrivate || currentUser?.id === user.id || isFollowing;
-
-  // Fetch follower details limited to 5 iterations
-  const limitedFollowedBy = canViewContent ? user.followedBy.slice(0, 5) : [];
-  const followerDetails = await Promise.all(
-    limitedFollowedBy.map(async (follow) => {
-      return await db.query.users.findFirst({
-        where: and(
-          eq(users.id, follow.followerId),
-          isNull(users.deletedAt),
-        ),
-      });
-    }),
-  );
-
-  // Fetch following details limited to 5 iterations
-  const limitedFollowing = canViewContent ? user.following.slice(0, 5) : [];
-  const followingDetails = await Promise.all(
-    limitedFollowing.map(async (follow) => {
-      return await db.query.users.findFirst({
-        where: and(
-          eq(users.id, follow.followingId),
-          isNull(users.deletedAt),
-        ),
-      });
-    }),
-  );
-
-  // For each post (from user.posts array), re-fetch the full post info from the database
-  const orderedPosts = canViewContent
-    ? [...user.posts].sort((a, b) => Number(b.pinned) - Number(a.pinned))
+  const visibleFollowers = canViewContent ? followerDetails : [];
+  const visibleFollowing = canViewContent ? followingDetails : [];
+  const visiblePosts = canViewContent
+    ? profile.posts
     : [];
-  const postsWithFullInfo = await Promise.all(
-    orderedPosts.map(async (postSummary) => {
-      const fullPost = await db.query.posts.findFirst({
-        where: and(
-          eq(posts.id, postSummary.id),
-          eq(posts.status, "published"),
-          eq(posts.moderationStatus, "visible"),
-          isNull(posts.deletedAt),
-        ),
-        with: {
-          // Fetch complete author details
-          author: {
-            columns: {
-              id: true,
-              username: true,
-              avatar: true,
-              email: true,
-              bio: true,
-              location: true,
-              createdAt: true,
-            },
-          },
-          // Also fetch comments with their authors
-          comments: {
-            where: (comments, { eq }) =>
-              eq(comments.moderationStatus, "visible"),
-            with: {
-              author: {
-                columns: {
-                  id: true,
-                  username: true,
-                  avatar: true,
-                  location: true,
-                },
-              },
-            },
-          },
-          likes: true,
-        },
-      });
-
-      // Check if fullPost is defined
-      if (!fullPost) return null; // Return null if fullPost is undefined
-
-      // Map the properties to match the Post type
-      return {
-        id: fullPost.id,
-        content: fullPost.content,
-        imageUrl: fullPost.imageUrl,
-        mediaUrls: fullPost.mediaUrls,
-        pinned: fullPost.pinned,
-        status: fullPost.status,
-        createdAt: new Date(fullPost.timestamp),
-        authorId: fullPost.authorId,
-        comments: fullPost.comments.map((comment) => ({
-          id: comment.id,
-          content: comment.content,
-          timestamp: comment.timestamp,
-          authorId: comment.authorId,
-          postId: comment.postId,
-          author: {
-            id: comment.author.id,
-            username: comment.author.username,
-            avatar: comment.author.avatar,
-            location: comment.author.location ?? null,
-          },
-        })),
-        likes: fullPost.likes, // Extract user IDs from likes
-        author: fullPost.author,
-      };
-    }),
-  );
-
-  const validPosts = postsWithFullInfo.filter(Boolean);
 
   return (
     <main className="flex min-h-screen min-w-80 flex-col items-center p-4">
@@ -171,7 +42,9 @@ export default async function UserProfile({
             src={user.avatar ?? "/default-avatar.png"}
             alt="avatar"
             fill
-            className="rounded-full"
+            sizes="(max-width: 768px) 112px, 192px"
+            quality={70}
+            className="rounded-full object-cover"
           />
         </div>
         <div className="flex flex-col items-start justify-start gap-2">
@@ -191,13 +64,13 @@ export default async function UserProfile({
             <h3 className="text-lg font-normal">
               Urmaritori{" "}
               <span className="font-semibold text-primary">
-                {user.followedBy.length}
+                {profile.followerCount}
               </span>
             </h3>
             <h3 className="text-lg font-normal">
               Urmariti{" "}
               <span className="font-semibold text-primary">
-                {user.following.length}
+                {profile.followingCount}
               </span>
             </h3>
           </div>
@@ -251,25 +124,22 @@ export default async function UserProfile({
             Urmaritori
           </Link>
           <div className="flex w-full flex-wrap items-center justify-between gap-4">
-            {followerDetails.map(
-              (follower) =>
-                follower && (
-                  <Link key={follower.id} href={`/user/${follower.id}`}>
-                    <div className="flex cursor-pointer items-center gap-2">
-                      <Image
-                        className="rounded-full"
-                        src={follower.avatar ?? "/default-avatar.png"}
-                        alt={`${follower.username}'s avatar`}
-                        width={40}
-                        height={40}
-                      />
-                      <h2 className="text-xl font-medium">
-                        {follower.username}
-                      </h2>
-                    </div>
-                  </Link>
-                ),
-            )}
+            {visibleFollowers.map((follower) => (
+              <Link key={follower.id} href={`/user/${follower.id}`}>
+                <div className="flex cursor-pointer items-center gap-2">
+                  <Image
+                    className="rounded-full"
+                    src={follower.avatar ?? "/default-avatar.png"}
+                    alt={`${follower.username}'s avatar`}
+                    width={40}
+                    height={40}
+                    sizes="40px"
+                    quality={70}
+                  />
+                  <h2 className="text-xl font-medium">{follower.username}</h2>
+                </div>
+              </Link>
+            ))}
           </div>
         </div>
         <div className="flex flex-col items-start justify-start gap-2">
@@ -280,25 +150,24 @@ export default async function UserProfile({
             Urmariti
           </Link>
           <div className="flex w-full flex-wrap items-center justify-between gap-4">
-            {followingDetails.map(
-              (following) =>
-                following && (
-                  <Link key={following.id} href={`/user/${following.id}`}>
-                    <div className="flex cursor-pointer items-center gap-2">
-                      <Image
-                        className="rounded-full"
-                        src={following.avatar ?? "/default-avatar.png"}
-                        alt={`${following.username}'s avatar`}
-                        width={40}
-                        height={40}
-                      />
-                      <h2 className="text-xl font-medium">
-                        {following.username}
-                      </h2>
-                    </div>
-                  </Link>
-                ),
-            )}
+            {visibleFollowing.map((following) => (
+              <Link key={following.id} href={`/user/${following.id}`}>
+                <div className="flex cursor-pointer items-center gap-2">
+                  <Image
+                    className="rounded-full"
+                    src={following.avatar ?? "/default-avatar.png"}
+                    alt={`${following.username}'s avatar`}
+                    width={40}
+                    height={40}
+                    sizes="40px"
+                    quality={70}
+                  />
+                  <h2 className="text-xl font-medium">
+                    {following.username}
+                  </h2>
+                </div>
+              </Link>
+            ))}
           </div>
         </div>
       </div>
@@ -308,9 +177,32 @@ export default async function UserProfile({
         </div>
       )}
       <div className="mt-9 flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-background px-2 py-6 text-text">
-        {validPosts.map((post) =>
-          post ? <Post key={post.id} post={post} /> : null,
-        )}
+        {visiblePosts.map((post) => (
+          <Post
+            key={post.id}
+            post={{
+              id: post.id,
+              content: post.content,
+              imageUrl: post.imageUrl,
+              mediaUrls: post.mediaUrls,
+              pinned: post.pinned,
+              createdAt: new Date(post.createdAt),
+              commentsCount: post.commentsCount,
+              comments: [],
+              likes: post.likes,
+              author: {
+                id: user.id,
+                username: user.username,
+                email: "",
+                bio: user.bio,
+                location: user.location,
+                avatar: user.avatar,
+                verified: user.verified,
+                createdAt: user.createdAt,
+              },
+            }}
+          />
+        ))}
       </div>
     </main>
   );
