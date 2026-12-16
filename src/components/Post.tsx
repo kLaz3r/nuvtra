@@ -139,19 +139,24 @@ export const Post = ({
           {media.map((url, index) => (
             <div
               key={`${url}-${index}`}
-              className="relative h-64 w-full overflow-hidden rounded-md"
+              className="w-full overflow-hidden rounded-md bg-black"
             >
               <Image
                 src={url}
                 alt={`post media ${index + 1}`}
-                fill
+                width={1200}
+                height={900}
                 sizes={
                   media.length === 1
                     ? "(max-width: 768px) 100vw, 650px"
                     : "(max-width: 768px) 50vw, 325px"
                 }
                 quality={75}
-                style={{ objectFit: "cover" }}
+                style={{
+                  width: "100%",
+                  height: "auto",
+                  objectFit: "contain",
+                }}
               />
             </div>
           ))}

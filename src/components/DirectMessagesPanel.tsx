@@ -4,6 +4,7 @@ import { ArrowUp, List, Loader2, MessageSquare, Send, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { CountryLabel } from "~/components/CountryLabel";
+import { EmojiPicker } from "~/components/EmojiPicker";
 import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/lib/auth-client";
@@ -343,12 +344,16 @@ export function DirectMessagesPanel({
             className="flex flex-col gap-2 border-t border-primary/30 p-2"
           >
             {error && <p className="text-xs text-error">{error}</p>}
-            <div className="flex gap-2">
+            <div className="flex items-center gap-1.5">
               <Input
                 placeholder="Scrie un mesaj..."
                 value={content}
                 maxLength={2000}
                 onChange={(e) => setContent(e.target.value)}
+                className="min-w-0 flex-1"
+              />
+              <EmojiPicker
+                onSelect={(emoji) => setContent((prev) => prev + emoji)}
               />
               <IconButton
                 type="submit"

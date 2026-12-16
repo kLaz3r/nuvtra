@@ -33,6 +33,34 @@ export async function createNotification({
   }
 }
 
+export async function getUnreadNotifications(userId: string) {
+  return db.query.notifications.findMany({
+    where: and(
+      eq(notifications.userId, userId),
+      eq(notifications.isRead, false),
+    ),
+    columns: {
+      id: true,
+      type: true,
+      message: true,
+      isRead: true,
+      timestamp: true,
+      postId: true,
+    },
+    with: {
+      creator: {
+        columns: {
+          id: true,
+          name: true,
+          username: true,
+          avatar: true,
+        },
+      },
+    },
+    orderBy: (notifications, { desc }) => [desc(notifications.timestamp)],
+  });
+}
+
 export async function createMessageNotification({
   userId,
   createdById,

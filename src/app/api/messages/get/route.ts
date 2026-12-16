@@ -2,7 +2,7 @@ import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
-import { messages } from "~/server/db/schema";
+import { messages, notifications } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
 
 type MessageCursor = { timestamp?: unknown; id?: unknown };
@@ -73,6 +73,18 @@ export async function GET(request: Request) {
           eq(messages.senderId, otherId),
           eq(messages.recipientId, currentUser.id),
           isNull(messages.readAt),
+        ),
+      );
+
+    await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(
+        and(
+          eq(notifications.userId, currentUser.id),
+          eq(notifications.createdById, otherId),
+          eq(notifications.type, "MESSAGE"),
+          eq(notifications.isRead, false),
         ),
       );
 

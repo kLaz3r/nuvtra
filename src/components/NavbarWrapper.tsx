@@ -4,7 +4,7 @@ import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { CheckCheck, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { CountryLabel } from "~/components/CountryLabel";
 import { DirectMessagesPanel } from "~/components/DirectMessagesPanel";
@@ -12,6 +12,7 @@ import { IconButton } from "~/components/ui/icon-button";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Tooltip } from "~/components/ui/tooltip";
 import { signOut, useSession } from "~/lib/auth-client";
+import { playMessageSound, unlockNotificationSound } from "~/lib/sound";
 import { getDisplayName } from "~/lib/user";
 import { cn } from "~/lib/utils";
 import { ThemeToggle } from "./theme-toggle";
@@ -267,6 +268,8 @@ export function NavbarWrapper() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const notificationsInitializedRef = useRef(false);
+  const messageSignaturesRef = useRef<Set<string>>(new Set());
   const pathname = usePathname();
   const { data: session } = useSession();
   const user = session?.user;
@@ -293,6 +296,39 @@ export function NavbarWrapper() {
   }, [isMenuOpen]);
 
   useEffect(() => {
+    const unlock = () => unlockNotificationSound();
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, []);
+
+  const updateNotifications = useCallback(
+    (data: Notification[], allowSound = true) => {
+      const signatures = data
+        .filter((notification) => !notification.isRead && notification.type === "MESSAGE")
+        .map(
+          (notification) =>
+            `${notification.id}:${notification.message}:${new Date(notification.timestamp).getTime()}`,
+        );
+      if (allowSound && notificationsInitializedRef.current) {
+        const hasNewMessage = signatures.some(
+          (signature) => !messageSignaturesRef.current.has(signature),
+        );
+        if (hasNewMessage) {
+          playMessageSound();
+        }
+      }
+      messageSignaturesRef.current = new Set(signatures);
+      notificationsInitializedRef.current = true;
+      setNotifications(data);
+    },
+    [],
+  );
+
+  useEffect(() => {
     const fetchNotifications = async () => {
       if (!user) return;
       try {
@@ -303,7 +339,7 @@ export function NavbarWrapper() {
         });
         if (!response.ok) throw new Error("Failed to fetch notifications");
         const data = (await response.json()) as Notification[];
-        setNotifications(data);
+        updateNotifications(data);
       } catch {
         setNotifications([]);
       } finally {
@@ -311,7 +347,27 @@ export function NavbarWrapper() {
       }
     };
     void fetchNotifications();
-  }, [user, isNotificationsOpen, isMenuOpen]);
+  }, [user, isNotificationsOpen, isMenuOpen, updateNotifications]);
+
+  useEffect(() => {
+    if (!user) return;
+    const source = new EventSource("/api/notifications/stream");
+    const onNotifications = (event: Event) => {
+      try {
+        const data = JSON.parse(
+          (event as MessageEvent<string>).data,
+        ) as Notification[];
+        updateNotifications(data);
+      } catch {
+        // Ignore malformed stream events.
+      }
+    };
+    source.addEventListener("notifications", onNotifications);
+    return () => {
+      source.removeEventListener("notifications", onNotifications);
+      source.close();
+    };
+  }, [user, updateNotifications]);
 
   const handleMarkAllRead = async () => {
     try {
