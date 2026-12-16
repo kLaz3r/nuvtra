@@ -2,15 +2,8 @@
 
 import { upload } from "@vercel/blob/client";
 import { useRef, useState } from "react";
+import { validateImageFile } from "~/lib/upload";
 import { cn } from "~/lib/utils";
-
-const MAX_FILE_SIZE = 4 * 1024 * 1024;
-const ALLOWED_CONTENT_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-];
 
 type ImageUploadButtonProps = {
   onUploadComplete: (url: string) => void;
@@ -37,13 +30,9 @@ export function ImageUploadButton({
     e.target.value = "";
     if (!file) return;
 
-    if (!ALLOWED_CONTENT_TYPES.includes(file.type)) {
-      onUploadError?.("Poți încărca doar imagini JPG, PNG, WebP sau GIF.");
-      return;
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-      onUploadError?.("Imaginea trebuie să fie sub 4MB.");
+    const validation = validateImageFile(file);
+    if (!validation.valid) {
+      onUploadError?.(validation.error);
       return;
     }
 

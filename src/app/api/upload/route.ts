@@ -1,14 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
+import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE } from "~/lib/upload";
 import { getUserFromRequest } from "~/server/session";
-
-const MAX_FILE_SIZE = 4 * 1024 * 1024;
-const ALLOWED_CONTENT_TYPES = [
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/gif",
-];
 
 export async function POST(request: Request): Promise<NextResponse> {
   const currentUser = await getUserFromRequest(request);
@@ -23,8 +16,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       body,
       request,
       onBeforeGenerateToken: async () => ({
-        allowedContentTypes: ALLOWED_CONTENT_TYPES,
-        maximumSizeInBytes: MAX_FILE_SIZE,
+        allowedContentTypes: [...ALLOWED_IMAGE_TYPES],
+        maximumSizeInBytes: MAX_IMAGE_SIZE,
         addRandomSuffix: true,
       }),
     });

@@ -225,10 +225,19 @@ erDiagram
 
 ```text
 .
+├── .github/workflows/ci.yml   # Lint, typecheck, Vitest and Playwright CI jobs
 ├── drizzle/
 │   ├── 0000_init.sql          # Complete schema (idempotent, fresh + upgrade)
+│   ├── 0001_db_hardening.sql  # Constraints and indexes
 │   └── meta/                  # Drizzle migration metadata
 ├── docs/screenshots/          # README screenshots
+├── e2e/app.spec.ts            # Playwright end-to-end tests
+├── tests/
+│   ├── setup.ts               # Env loading + jest-dom setup
+│   ├── unit/                  # Vitest, RTL and helper unit tests
+│   └── integration/           # Route handler + PostgreSQL integration tests
+├── vitest.config.ts           # Vitest configuration
+├── playwright.config.ts       # Playwright configuration
 ├── public/                    # Static assets, service worker
 ├── src/
 │   ├── app/
@@ -413,7 +422,51 @@ All mutating routes authenticate the request server-side via Better Auth session
 
 ## Testing & Verification
 
-There is currently **no automated test suite** (unit/E2E) in the repository. The following checks and manual verification steps are available:
+Testing is split into three layers:
+
+| Layer | Tool | Location | Command |
+| --- | --- | --- | --- |
+| Unit tests | Vitest | `tests/unit/` | `pnpm test` |
+| Integration tests | Vitest + real PostgreSQL test schema | `tests/integration/` | `pnpm test` |
+| UI behavior tests | React Testing Library + Vitest (jsdom) | `tests/unit/*.test.tsx` | `pnpm test` |
+| End-to-end tests | Playwright (Chromium) | `e2e/` | `pnpm test:e2e` |
+
+### What is covered
+
+- **Posts:** authenticated creation, author-only deletion (non-authors receive `404`), cursor pagination.
+- **Likes:** duplicate likes prevented at API and database level, optimistic UI blocked while a request is in flight, single notification created.
+- **Follows:** relationship is created once, duplicates are idempotent, self-follow is rejected by API and DB check constraint.
+- **Comments:** blank and >1000-character comments rejected; only the comment author can delete; owner check enforced.
+- **Access control:** unauthenticated visits to `/feed` are redirected to `/sign-in`; API routes return `401` and pages are protected by middleware.
+- **Uploads:** non-image files, empty files, and files over 4 MB are rejected; unauthenticated upload token requests return `401`; valid image uploads call the Blob upload flow.
+- **Notifications:** correct recipient receives `LIKE`, `COMMENT`, and `FOLLOW` notifications; duplicate notifications are suppressed; mark-all-read clears unread state.
+- **UI behavior (RTL):** `ImageUploadButton` rejects invalid files before upload; `InteractionButtons` updates optimistically and blocks duplicate in-flight clicks.
+- **Cursor/validation helpers:** unit tests for cursor encoding/decoding, limit clamping, and image validation.
+
+### Run locally
+
+Integration tests talk to a PostgreSQL database using `POSTGRES_URL` and clean up their own test users/rows. Use a local database or a separate Neon branch rather than production data.
+
+```bash
+# 1. Ensure .env exists with POSTGRES_URL, BETTER_AUTH_SECRET,
+#    BETTER_AUTH_URL, NEXT_PUBLIC_SITE_URL, BLOB_READ_WRITE_TOKEN
+pnpm db:migrate
+
+# 2. Unit + integration + UI tests
+pnpm test
+
+# 3. Watch mode while developing
+pnpm test:watch
+
+# 4. End-to-end tests (needs a supported desktop OS for Chromium)
+pnpm test:e2e:install
+pnpm test:e2e
+
+# Optional: run Playwright against an already running server / deployment
+# E2E_BASE_URL=https://nuvtra.vercel.app pnpm test:e2e
+```
+
+The Playwright config starts `pnpm dev` automatically on `http://localhost:3000` when `E2E_BASE_URL` is not set. The tests create uniquely named users (`e2e_*@example.com`) and delete them in `afterAll` via `POSTGRES_URL`. Playwright's Chromium binary is not available on Android/Termux; run E2E tests on a standard desktop/CI environment (or via the included GitHub Actions workflow).
 
 ### Static checks
 
@@ -428,37 +481,23 @@ pnpm build          # production build verification
 
 `lint` and `typecheck` are separate scripts so each can run independently in CI; `check` simply runs both. Linting uses the ESLint CLI directly instead of `next lint`, which is deprecated in newer Next.js releases.
 
-### Manual end-to-end smoke test
+### Continuous integration
 
-Run against local dev (`pnpm dev`) or the live deployment:
+`.github/workflows/ci.yml` runs two jobs on push/PR with a PostgreSQL 16 service container:
+
+1. **unit-and-integration:** `pnpm install --frozen-lockfile` → `pnpm db:migrate` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build`
+2. **e2e:** installs Chromium with dependencies and runs `pnpm test:e2e`
+
+### Manual smoke checklist (live deployment)
 
 1. Sign up with a fresh email/username → redirected to `/feed`.
-2. Refresh the page → session persists.
-3. Create a text post → appears at the top of the feed.
-4. Create a post with an image → image uploads to Vercel Blob and renders publicly.
-5. Like and unlike the post → count updates.
-6. Open the post → add a comment → comment appears.
-7. Sign up as a second user → follow the first user, like and comment on their post.
-8. Sign in as the first user → notifications show `LIKE`, `COMMENT`, and `FOLLOW` entries.
-9. Search for the other user/post → results render.
-10. Update profile/avatar in `/settings` → changes persist after refresh.
-11. Sign out → protected routes redirect to `/sign-in`.
-
-### Live deployment smoke test (curl)
-
-```bash
-# Public auth session endpoint should return null when signed out
-curl -s https://nuvtra.vercel.app/api/auth/get-session
-
-# Unauthenticated page should redirect to /sign-in
-curl -sI https://nuvtra.vercel.app/feed
-
-# Unauthenticated upload token request should be rejected
-curl -s -X POST https://nuvtra.vercel.app/api/upload \
-  -H 'Content-Type: application/json' -H 'Origin: https://nuvtra.vercel.app' \
-  -d '{}'
-# => {"error":"Unauthorized"} with HTTP 401
-```
+2. Create, edit, and delete a post; delete button is absent for other users.
+3. Upload a valid image; upload an invalid file and confirm an error message.
+4. Like/unlike a post; refresh confirms persistence; duplicate API calls are idempotent.
+5. Open a post, submit valid/invalid comments, delete own comment.
+6. Follow/unfollow a user; check followers/following and profile joined date.
+7. Sign in as the post author and confirm notifications for like, comment, and follow; mark all read.
+8. Search for users/posts (debounced, paginated) and verify results.
 
 ---
 

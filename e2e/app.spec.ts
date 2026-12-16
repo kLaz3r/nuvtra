@@ -1,0 +1,265 @@
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import postgres from "postgres";
+
+const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+
+type TestAccount = {
+  id: string;
+  email: string;
+  username: string;
+  password: string;
+};
+
+async function signUp(context: BrowserContext, label: string): Promise<TestAccount> {
+  const suffix = `${Date.now()}${Math.floor(Math.random() * 10000)}`;
+  const email = `e2e_${label}_${suffix}@example.com`;
+  const username = `e2e_${label}_${suffix}`;
+  const password = "TestPassword123!";
+  const res = await context.request.post(`${BASE_URL}/api/auth/sign-up/email`, {
+    headers: { Origin: BASE_URL },
+    data: { email, password, name: username, username },
+  });
+  expect(res.ok()).toBeTruthy();
+  const data = (await res.json()) as { user: { id: string } };
+  return { id: data.user.id, email, username, password };
+}
+
+async function createPostViaApi(
+  page: Page,
+  content: string,
+): Promise<string> {
+  const res = await page.request.post(`${BASE_URL}/api/posts/create`, {
+    headers: { Origin: BASE_URL },
+    data: { bodyText: content, image: null },
+  });
+  expect(res.ok()).toBeTruthy();
+  const data = (await res.json()) as { post: { id: string } };
+  return data.post.id;
+}
+
+test.afterAll(async () => {
+  if (!process.env.POSTGRES_URL) return;
+  const sql = postgres(process.env.POSTGRES_URL, { max: 1 });
+  await sql`delete from nuvtra_user where email like ${"e2e_%@example.com"}`;
+  await sql.end();
+});
+
+test("unauthenticated visitor is redirected from private route", async ({
+  page,
+}) => {
+  await page.goto("/feed");
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(page.getByRole("heading", { name: /Bine ai venit/ })).toBeVisible();
+});
+
+test("authenticated user can create and delete a post; other users cannot delete it", async ({
+  browser,
+}) => {
+  const authorContext = await browser.newContext();
+  const otherContext = await browser.newContext();
+  const authorPage = await authorContext.newPage();
+  const otherPage = await otherContext.newPage();
+
+  await signUp(authorContext, "author");
+  await signUp(otherContext, "other");
+
+  const content = `E2E post ${Date.now()}`;
+  await authorPage.goto("/feed");
+  await authorPage.getByPlaceholder("La ce te gandesti?").fill(content);
+  await authorPage.getByRole("button", { name: "Posteaza" }).click();
+  await expect(authorPage.getByText(content)).toBeVisible();
+
+  await otherPage.goto("/feed");
+  await expect(otherPage.getByText(content)).toBeVisible();
+
+  const feedRes = await otherPage.request.get(
+    `${BASE_URL}/api/posts/get?limit=20`,
+  );
+  const feed = (await feedRes.json()) as { posts: { id: string; content: string }[] };
+  const post = feed.posts.find((item) => item.content === content);
+  expect(post).toBeTruthy();
+  if (!post) throw new Error("Post not found");
+
+  const forbiddenDelete = await otherPage.request.post(
+    `${BASE_URL}/api/posts/delete`,
+    { headers: { Origin: BASE_URL }, data: { postId: post.id } },
+  );
+  expect(forbiddenDelete.status()).toBe(404);
+
+  authorPage.on("dialog", (dialog) => void dialog.accept());
+  const postCard = authorPage.locator("div.shadow-post", { hasText: content });
+  await postCard.getByRole("button", { name: "Șterge" }).click();
+  await expect(authorPage.getByText(content)).toHaveCount(0);
+
+  await authorContext.close();
+  await otherContext.close();
+});
+
+test("liking a post persists and duplicate likes are prevented", async ({
+  browser,
+}) => {
+  const authorContext = await browser.newContext();
+  const likerContext = await browser.newContext();
+  const likerPage = await likerContext.newPage();
+
+  await signUp(authorContext, "likeauthor");
+  await signUp(likerContext, "liker");
+
+  const authorPage = await authorContext.newPage();
+  await authorPage.goto("/feed");
+  const postId = await createPostViaApi(authorPage, `Like target ${Date.now()}`);
+
+  await likerPage.goto(`/post/${postId}`);
+  const likeButton = likerPage.locator("button[aria-pressed]").first();
+  await expect(likeButton).toHaveAttribute("aria-pressed", "false");
+  await likeButton.click();
+  await expect(likeButton).toHaveAttribute("aria-pressed", "true");
+  await expect(likeButton).toContainText("1");
+
+  await likerPage.reload();
+  await expect(likerPage.locator("button[aria-pressed]").first()).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  const duplicate = await likerPage.request.post(`${BASE_URL}/api/like/create`, {
+    headers: { Origin: BASE_URL },
+    data: { postId },
+  });
+  expect(duplicate.ok()).toBeTruthy();
+  const duplicateData = (await duplicate.json()) as { duplicate?: boolean };
+  expect(duplicateData.duplicate).toBe(true);
+
+  await authorContext.close();
+  await likerContext.close();
+});
+
+test("follow user creates the relationship once", async ({ browser }) => {
+  const targetContext = await browser.newContext();
+  const followerContext = await browser.newContext();
+  const followerPage = await followerContext.newPage();
+
+  const target = await signUp(targetContext, "followtarget");
+  await signUp(followerContext, "follower");
+
+  await followerPage.goto(`/user/${target.id}`);
+  await followerPage.getByRole("button", { name: "Urmărește" }).click();
+  await expect(
+    followerPage.getByRole("button", { name: "Nu urmari" }),
+  ).toBeVisible();
+
+  const check = await followerPage.request.get(
+    `${BASE_URL}/api/follow/check?followingId=${target.id}`,
+  );
+  expect(await check.json()).toEqual({ isFollowing: true });
+
+  const duplicate = await followerPage.request.post(
+    `${BASE_URL}/api/follow/create`,
+    { headers: { Origin: BASE_URL }, data: { followingId: target.id } },
+  );
+  expect(duplicate.ok()).toBeTruthy();
+  expect(((await duplicate.json()) as { duplicate?: boolean }).duplicate).toBe(
+    true,
+  );
+
+  await targetContext.close();
+  await followerContext.close();
+});
+
+test("invalid comments are rejected and valid comments are saved", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signUp(context, "commenter");
+  await page.goto("/feed");
+  const postId = await createPostViaApi(page, `Comment target ${Date.now()}`);
+
+  await page.goto(`/post/${postId}`);
+  await page.getByRole("button", { name: "Postează" }).click();
+  await expect(page.getByText("Comentariul nu poate fi gol.")).toBeVisible();
+
+  const whitespace = await page.request.post(`${BASE_URL}/api/comments/create`, {
+    headers: { Origin: BASE_URL },
+    data: { postId, content: "   " },
+  });
+  expect(whitespace.status()).toBe(400);
+
+  const commentText = `E2E comment ${Date.now()}`;
+  await page.getByPlaceholder("Adaugă un comentariu...").fill(commentText);
+  await page.getByRole("button", { name: "Postează" }).click();
+  await expect(page.getByText(commentText)).toBeVisible();
+
+  await context.close();
+});
+
+test("invalid image uploads are rejected", async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await signUp(context, "uploader");
+  await page.goto("/feed");
+
+  const fileInput = page.locator('input[type="file"]').first();
+  await fileInput.setInputFiles({
+    name: "notes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("not an image"),
+  });
+  await expect(
+    page.getByText("Poți încărca doar imagini JPG, PNG, WebP sau GIF."),
+  ).toBeVisible();
+
+  const unauthContext = await browser.newContext();
+  const unauthRes = await unauthContext.request.post(`${BASE_URL}/api/upload`, {
+    headers: { Origin: BASE_URL },
+    data: {},
+  });
+  expect(unauthRes.status()).toBe(401);
+
+  await unauthContext.close();
+  await context.close();
+});
+
+test("notifications go to the correct recipient and can be marked read", async ({
+  browser,
+}) => {
+  const authorContext = await browser.newContext();
+  const actorContext = await browser.newContext();
+  const authorPage = await authorContext.newPage();
+  const actorPage = await actorContext.newPage();
+
+  const author = await signUp(authorContext, "notifyauthor");
+  await signUp(actorContext, "notifyactor");
+
+  await authorPage.goto("/feed");
+  const postId = await createPostViaApi(authorPage, `Notify target ${Date.now()}`);
+
+  await actorPage.goto(`/post/${postId}`);
+  await actorPage.locator("button[aria-pressed]").first().click();
+  await actorPage.getByPlaceholder("Adaugă un comentariu...").fill("notify comment");
+  await actorPage.getByRole("button", { name: "Postează" }).click();
+  await actorPage.goto(`/user/${author.id}`);
+  await actorPage.getByRole("button", { name: "Urmărește" }).click();
+
+  await authorPage.reload();
+  await authorPage.getByRole("button", { name: "notifications" }).click();
+  await expect(authorPage.getByText("a apreciat postarea ta")).toBeVisible();
+  await expect(authorPage.getByText("a comentat la postarea ta")).toBeVisible();
+  await expect(authorPage.getByText("a început să te urmărească")).toBeVisible();
+
+  const actorNotes = await actorPage.request.post(
+    `${BASE_URL}/api/notifications/get`,
+    { headers: { Origin: BASE_URL }, data: {} },
+  );
+  expect(await actorNotes.json()).toEqual([]);
+
+  await authorPage.getByRole("button", { name: "Marchează toate citite" }).click();
+  const unread = await authorPage.request.post(
+    `${BASE_URL}/api/notifications/get`,
+    { headers: { Origin: BASE_URL }, data: {} },
+  );
+  expect(await unread.json()).toEqual([]);
+
+  await authorContext.close();
+  await actorContext.close();
+});
