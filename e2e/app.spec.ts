@@ -28,7 +28,7 @@ async function newContext(
   browser: Browser,
   options?: Parameters<Browser["newContext"]>[0],
 ): Promise<BrowserContext> {
-  const context = await newContext(browser, options);
+  const context = await browser.newContext(options);
   await context.route("**/*", (route) => {
     const url = route.request().url();
     if (url.startsWith(BASE_URL)) {
