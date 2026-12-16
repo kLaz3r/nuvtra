@@ -112,7 +112,12 @@ test("liking a post persists and duplicate likes are prevented", async ({
   await likerPage.goto(`/post/${postId}`);
   const likeButton = likerPage.locator("button[aria-pressed]").first();
   await expect(likeButton).toHaveAttribute("aria-pressed", "false");
-  await likeButton.click();
+  await Promise.all([
+    likerPage.waitForResponse(
+      (res) => res.url().includes("/api/like/create") && res.ok(),
+    ),
+    likeButton.click(),
+  ]);
   await expect(likeButton).toHaveAttribute("aria-pressed", "true");
   await expect(likeButton).toContainText("1");
 
@@ -238,6 +243,7 @@ test("notifications go to the correct recipient and can be marked read", async (
   await actorPage.locator("button[aria-pressed]").first().click();
   await actorPage.getByPlaceholder("Adaugă un comentariu...").fill("notify comment");
   await actorPage.getByRole("button", { name: "Postează" }).click();
+  await expect(actorPage.getByText("notify comment")).toBeVisible();
   await actorPage.goto(`/user/${author.id}`);
   await actorPage.getByRole("button", { name: "Urmărește" }).click();
 
@@ -291,7 +297,9 @@ test("feed tabs, saved posts, trending topics and share actions work", async ({
   await viewerPage.goto("/feed");
   await expect(viewerPage.getByRole("button", { name: "Pentru tine" })).toBeVisible();
   await expect(viewerPage.getByRole("button", { name: "Urmărești" })).toBeVisible();
-  await expect(viewerPage.getByText(`#${topic}`)).toBeVisible();
+  await expect(
+    viewerPage.getByRole("link", { name: `#${topic}`, exact: true }).first(),
+  ).toBeVisible();
 
   await viewerPage.getByRole("button", { name: "Urmărești" }).click();
   await expect(viewerPage.getByText(content)).toBeVisible();
@@ -299,7 +307,12 @@ test("feed tabs, saved posts, trending topics and share actions work", async ({
   await viewerPage.getByRole("button", { name: "Pentru tine" }).click();
   const postCard = viewerPage.locator("div.shadow-post", { hasText: content });
   await expect(postCard.getByText("Sugerat pentru tine")).toBeVisible();
-  await postCard.getByRole("button", { name: "Salvează" }).click();
+  await Promise.all([
+    viewerPage.waitForResponse(
+      (res) => res.url().includes("/api/posts/save") && res.ok(),
+    ),
+    postCard.getByRole("button", { name: "Salvează" }).click(),
+  ]);
   await expect(postCard.getByRole("button", { name: "Salvat" })).toBeVisible();
   await postCard.getByRole("button", { name: "Distribuie" }).click();
   await expect(postCard.getByRole("button", { name: "Copiat!" })).toBeVisible();
