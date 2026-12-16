@@ -576,7 +576,7 @@ pnpm build          # production build verification
 4. **build** — production `pnpm build` after unit + integration pass
 5. **deploy** — only on `main` pushes and `needs: [unit, integration, e2e, build]`; calls the Vercel deploy hook secret `VERCEL_DEPLOY_HOOK_URL`
 
-**Deployment blocking:** the Vercel project Ignore Build Step runs `node scripts/vercel-ignore-build.mjs`, which queries GitHub check-runs for the commit and ignores any deployment until `unit`, `integration`, `e2e`, and `build` all complete with `success`. The GitHub Actions `deploy` job only fires the deploy hook after all four required jobs pass, so failed critical tests never produce a production deployment.
+**Deployment blocking:** the Vercel project Ignore Build Step runs `node scripts/vercel-ignore-build.mjs`, which queries GitHub check-runs for the commit and ignores any deployment until `unit`, `integration`, `e2e`, and `build` all complete with `success`. The GitHub Actions `deploy` job only fires the deploy hook after all four required jobs pass, so failed critical tests never produce a production deployment. The Vercel project has `GITHUB_TOKEN` (Production/Preview secret) configured for authenticated check-run reads and `VERCEL_DEPLOY_HOOK_URL` is stored as a GitHub Actions repository secret.
 
 ### Manual smoke checklist (live deployment)
 
