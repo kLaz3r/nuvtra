@@ -1,6 +1,5 @@
 "use client";
 
-import { upload } from "@vercel/blob/client";
 import { useRef, useState } from "react";
 import { validateImageFile } from "~/lib/upload";
 import { cn } from "~/lib/utils";
@@ -39,12 +38,20 @@ export function ImageUploadButton({
     setIsUploading(true);
     onUploadBegin?.();
     try {
-      const blob = await upload(file.name, file, {
-        access: "public",
-        handleUploadUrl: "/api/upload",
-        contentType: file.type,
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch("/api/upload", {
+        method: "POST",
+        body: formData,
       });
-      onUploadComplete(blob.url);
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(data.error ?? "Încărcarea imaginii a eșuat.");
+      }
+      const data = (await response.json()) as { url: string };
+      onUploadComplete(data.url);
     } catch (error) {
       console.error("Image upload failed:", error);
       onUploadError?.("Încărcarea imaginii a eșuat.");

@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   pgEnum,
   pgTableCreator,
   text,
@@ -57,6 +58,14 @@ export const users = pgTable("user", {
     sql`${table.role} IN ('user', 'admin')`,
   ),
 }));
+
+export const rateLimits = pgTable("rate_limit", {
+  key: varchar("key", { length: 512 }).primaryKey().notNull(),
+  count: integer("count").notNull().default(0),
+  windowStart: timestamp("window_start", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+});
 
 export const sessions = pgTable("session", {
   id: varchar("id", { length: 256 }).primaryKey().notNull(),

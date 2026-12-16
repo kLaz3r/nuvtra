@@ -3,16 +3,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
 
-const uploadMock = vi.hoisted(() => vi.fn());
-vi.mock("@vercel/blob/client", () => ({ upload: uploadMock }));
-
 afterEach(() => {
   cleanup();
-  uploadMock.mockReset();
+  vi.restoreAllMocks();
 });
 
 describe("ImageUploadButton", () => {
   it("rejects invalid file types without uploading", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
     const onUploadError = vi.fn();
     const onUploadComplete = vi.fn();
     const { container } = render(
@@ -29,14 +27,21 @@ describe("ImageUploadButton", () => {
 
     await waitFor(() => expect(onUploadError).toHaveBeenCalled());
     expect(onUploadError.mock.calls[0]?.[0]).toContain("doar imagini");
-    expect(uploadMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(onUploadComplete).not.toHaveBeenCalled();
   });
 
-  it("uploads valid images and returns the public URL", async () => {
-    uploadMock.mockResolvedValue({
-      url: "https://example.public.blob.vercel-storage.com/photo.png",
-    });
+  it("uploads valid images server-side and returns the public URL", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            url: "https://example.public.blob.vercel-storage.com/photo.png",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
     const onUploadComplete = vi.fn();
     const { container } = render(
       <ImageUploadButton onUploadComplete={onUploadComplete} />,
@@ -54,15 +59,11 @@ describe("ImageUploadButton", () => {
         "https://example.public.blob.vercel-storage.com/photo.png",
       ),
     );
-    expect(uploadMock).toHaveBeenCalledWith(
-      "photo.png",
-      file,
-      expect.objectContaining({
-        access: "public",
-        handleUploadUrl: "/api/upload",
-        contentType: "image/png",
-      }),
-    );
+    const fetchCall = fetchMock.mock.calls[0];
+    expect(fetchCall?.[0]).toBe("/api/upload");
+    const options = fetchCall?.[1];
+    expect(options?.method).toBe("POST");
+    expect(options?.body).toBeInstanceOf(FormData);
     expect(screen.getByRole("button")).toBeInTheDocument();
   });
 });

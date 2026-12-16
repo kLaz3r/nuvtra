@@ -22,4 +22,30 @@ describe("middleware route protection", () => {
     );
     expect(response.status).toBe(200);
   });
+
+  it("rejects cross-site mutating requests with 403", () => {
+    const response = middleware(
+      new NextRequest("http://localhost:3000/api/posts/create", {
+        method: "POST",
+        headers: {
+          origin: "https://evil.example",
+          "sec-fetch-site": "cross-site",
+        },
+      }),
+    );
+    expect(response.status).toBe(403);
+  });
+
+  it("allows same-origin mutating requests through", () => {
+    const response = middleware(
+      new NextRequest("http://localhost:3000/api/posts/create", {
+        method: "POST",
+        headers: {
+          origin: "http://localhost:3000",
+          "sec-fetch-site": "same-origin",
+        },
+      }),
+    );
+    expect(response.status).toBe(200);
+  });
 });

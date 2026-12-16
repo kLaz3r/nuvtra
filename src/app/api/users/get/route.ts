@@ -39,7 +39,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    return NextResponse.json(user);
+    const safeUser =
+      userId === currentUser.id
+        ? user
+        : {
+            ...user,
+            email: "",
+          };
+    return NextResponse.json(safeUser);
   } catch (error) {
     console.error("Error fetching user:", error);
     return NextResponse.json(

@@ -5,6 +5,7 @@ import { extractMentions } from "~/lib/mentions";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
 type CreatePostBody = {
@@ -25,6 +26,14 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "posts:create",
+      identifier: currentUser.id,
+      limit: 20,
+      windowSeconds: 3600,
+    });
+    if (limited) return limited;
 
     const body = (await request.json()) as CreatePostBody;
     const content = body.bodyText?.trim();

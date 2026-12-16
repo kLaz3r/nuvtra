@@ -9,7 +9,7 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
-import { useSession } from "~/lib/auth-client";
+import { signOut, useSession } from "~/lib/auth-client";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
 
 type FormData = {
@@ -102,12 +102,43 @@ const SettingsPage = () => {
         throw new Error("Failed to update user");
       }
 
-      // Optional: Add success notification
-      console.log("User updated successfully");
       router.push("/feed");
     } catch (error) {
       setError("Failed to update user");
     }
+  };
+
+  const handleExport = async () => {
+    const response = await fetch("/api/users/export");
+    if (!response.ok) {
+      setError("Exportul datelor a eșuat.");
+      return;
+    }
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `nuvtra-export-${formData.username || "user"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteAccount = async () => {
+    if (
+      !window.confirm(
+        "Sigur vrei să ștergi contul? Această acțiune dezactivează contul și revocă sesiunile.",
+      )
+    ) {
+      return;
+    }
+    const response = await fetch("/api/users/delete", { method: "POST" });
+    if (!response.ok) {
+      setError("Ștergerea contului a eșuat.");
+      return;
+    }
+    await signOut();
+    router.push("/sign-in");
+    router.refresh();
   };
 
   const handleChange =
@@ -232,6 +263,22 @@ const SettingsPage = () => {
           </Button>
         </div>
       </form>
+      <div className="mt-8 flex w-full max-w-96 flex-wrap items-center justify-between gap-3 border-t border-primary/30 pt-4 text-sm">
+        <button
+          type="button"
+          onClick={() => void handleExport()}
+          className="rounded-md border border-primary px-4 py-2 font-semibold text-primary"
+        >
+          Exportă datele
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleDeleteAccount()}
+          className="rounded-md border border-red-500/60 px-4 py-2 font-semibold text-red-400"
+        >
+          Șterge contul
+        </button>
+      </div>
     </div>
   );
 };

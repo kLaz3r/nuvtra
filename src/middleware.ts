@@ -12,8 +12,33 @@ export function middleware(request: NextRequest) {
   );
   const isAuthPage = pathname === "/sign-in" || pathname === "/sign-up";
 
-  // API routes perform their own session validation.
+  // API routes perform their own session validation. For mutating requests,
+  // enforce same-origin CSRF checks at the edge.
   if (pathname.startsWith("/api")) {
+    if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
+      if (request.headers.get("sec-fetch-site") === "cross-site") {
+        return NextResponse.json(
+          { error: "Cross-site request rejected" },
+          { status: 403 },
+        );
+      }
+      const origin = request.headers.get("origin");
+      if (origin) {
+        try {
+          if (new URL(origin).host !== request.nextUrl.host) {
+            return NextResponse.json(
+              { error: "Invalid origin" },
+              { status: 403 },
+            );
+          }
+        } catch {
+          return NextResponse.json(
+            { error: "Invalid origin" },
+            { status: 403 },
+          );
+        }
+      }
+    }
     return NextResponse.next();
   }
 

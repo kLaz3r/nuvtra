@@ -2,11 +2,19 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { follows } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
   try {
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     // Get userId from URL parameters
-    const { userId } = (await request.json()) as { userId: string };
+    const body = (await request.json().catch(() => ({}))) as {
+      userId?: string;
+    };
+    const userId = body.userId ?? currentUser.id;
     if (!userId) {
       return NextResponse.json(
         { error: "User ID is required" },
@@ -28,14 +36,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Return response with caching headers
-    // Cache for 30 minutes on CDN and browser
-    return new NextResponse(JSON.stringify(following), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/json",
-        "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400",
-      },
+    return NextResponse.json(following, {
+      headers: { "Cache-Control": "private, no-store" },
     });
   } catch (error) {
     console.error("Error fetching following:", error);

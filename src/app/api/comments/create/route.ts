@@ -4,6 +4,7 @@ import { createNotification } from "~/lib/notifications";
 import { db } from "~/server/db";
 import { comments } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
 type CreateCommentRequest = {
@@ -17,6 +18,14 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "comments:create",
+      identifier: currentUser.id,
+      limit: 30,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
 
     const body = (await request.json()) as CreateCommentRequest;
     const postId = body.postId;

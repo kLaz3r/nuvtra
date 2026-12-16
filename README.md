@@ -81,6 +81,7 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Safety & moderation** — report and block tables/APIs, `moderation_status` on posts/comments with visibility filtering, soft deletion for posts and accounts, database content-length constraints, block-aware feed/suggestions/messaging, and private-profile toggle with content gating.
 - **Notification lifecycle** — unliking/unfollowing removes the corresponding notification so a later re-like/re-follow creates a fresh notification while partial unique indexes still prevent duplicates during an active relationship.
 - **Admin Dashboard** — role-protected `/admin` dashboard with platform stats, report queue actions (review/dismiss/hide/restore content), user management (verify/unverify, promote/demote, soft-delete/restore), and navbar shortcut for admins.
+- **Security hardening** — database-backed rate limiting for sign-in/sign-up/comments/post creation/uploads, same-origin CSRF checks on mutating API requests, magic-byte image validation on server-side uploads, server-side authorization audit, session-token stripping from auth API responses, and account data export + deletion controls in Settings.
 - **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -88,7 +89,7 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Notifications** — in-app notifications for likes, comments, and new followers with partial unique indexes to prevent duplicates, ownership-checked read state, and mark-all-read.
 - **Profiles** — username, bio, location, avatar upload, joined date, and current-user profile edit shortcut.
 - **Search** — debounced client search (350 ms), SQL `ILIKE` queries with escaped wildcards, and cursor pagination for users and posts.
-- **Uploads** — authenticated Vercel Blob uploads restricted by MIME type, 4 MB size limit, and client/server error handling.
+- **Uploads** — server-side authenticated uploads to Vercel Blob with MIME allow-list, 4 MB limit, and **magic-byte content detection** (JPEG/PNG/GIF/WebP) so spoofed files are rejected.
 - **Responsive dark UI** — Tailwind CSS, shadcn/Radix components, light/dark theme toggle.
 - **Server-side authorization** — API routes derive the current user from the session instead of trusting client-supplied IDs.
 - **Vercel-ready** — Vercel Blob storage, Vercel Postgres/Neon-compatible env vars, no external auth service.
@@ -251,6 +252,7 @@ erDiagram
 │   ├── 0004_creator_experience.sql # Analytics views, pinned/media/status/scheduled posts
 │   ├── 0005_safety_moderation.sql # Reports, blocks, moderation, soft delete, privacy, length checks
 │   ├── 0006_admin_role.sql    # User role column (user/admin) + check constraint
+│   ├── 0007_rate_limits.sql   # Database-backed rate limit buckets
 │   └── meta/                  # Drizzle migration metadata
 ├── docs/screenshots/          # README screenshots
 ├── e2e/app.spec.ts            # Playwright end-to-end tests
@@ -456,6 +458,7 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/reports` | Report a post, comment, or user (unique per reporter/target) |
 | `GET/POST` | `/api/blocks` | List blocks / block or unblock a user |
 | `POST` | `/api/users/delete` | Soft-delete current account and revoke sessions |
+| `GET` | `/api/users/export` | Download JSON export of own profile/content (no credentials/tokens) |
 | `GET` | `/api/admin/overview` | Admin stats, reports queue and users list (admin only) |
 | `POST` | `/api/admin/moderate` | Set moderation status on a post/comment (admin only) |
 | `POST` | `/api/admin/reports/update` | Review/dismiss/reopen a report (admin only) |
@@ -499,6 +502,7 @@ Testing is split into three layers:
 - **Creator experience:** rich media validation (≤4), draft visibility isolation, scheduled post validation/publish flow, pin ownership + single-pin rule, deduplicated post/profile view tracking and creator analytics response shape/growth data.
 - **Safety & moderation:** report uniqueness/self-block prevention, block filtering of feeds/suggestions/messages, unlike/re-like notification lifecycle, moderated content filtering, soft-deletion of posts/accounts, DB content-length constraints, and private profile setting persistence.
 - **Admin dashboard APIs:** non-admin rejection (`403`), stats/reports/users listing, post/comment moderation changes, report status updates, user verification/role/soft-delete/restore, and self-demotion protection.
+- **Security:** rate-limit allow/block (`429` + `Retry-After`), post/comment creation rate limiting, same-origin CSRF middleware checks, spoofed-image content rejection + valid server upload, and data export excluding credentials/tokens.
 
 ### Run locally
 
@@ -537,6 +541,14 @@ pnpm build          # production build verification
 ```
 
 `lint` and `typecheck` are separate scripts so each can run independently in CI; `check` simply runs both. Linting uses the ESLint CLI directly instead of `next lint`, which is deprecated in newer Next.js releases.
+
+### Security notes
+
+- **Rate limiting:** login (`20 / 15 min` per IP+email), registration (`10 / hour` per IP), post creation (`20 / hour` per user), comment creation (`30 / 10 min` per user), uploads (`60 / hour` per user), stored atomically in `nuvtra_rate_limit`. Limiter failures fail closed (`503`).
+- **CSRF:** middleware rejects mutating `/api/*` requests with a mismatched `Origin` or `Sec-Fetch-Site: cross-site`; Better Auth also validates trusted origins.
+- **Authorization:** every mutation route derives identity from the Better Auth session and verifies resource ownership; admin routes additionally require `role = 'admin'`.
+- **Tokens:** Better Auth JSON responses are sanitized through `/api/auth/[...all]` to strip top-level `token` and `session.token`; session cookies remain `HttpOnly` and data export excludes accounts/sessions/password hashes.
+- **Uploads:** server validates file size, declared MIME type, and actual file signature before writing to Vercel Blob; client-side quick checks remain for UX only.
 
 ### Continuous integration
 
