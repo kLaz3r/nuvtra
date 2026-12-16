@@ -62,7 +62,7 @@ test.beforeEach(async ({ page }) => {
 test.afterAll(async () => {
   if (!process.env.POSTGRES_URL) return;
   const sql = postgres(process.env.POSTGRES_URL, { max: 1 });
-  await sql`delete from nuvtra_user where email like ${"e2e_%@example.com"}`;
+  await sql`delete from nuvtra_user where username like ${"e2e_%"} or email like ${"e2e_%"} or email like ${"e2e_%@example.com"}`;
   await sql.end();
 });
 

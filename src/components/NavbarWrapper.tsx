@@ -522,9 +522,6 @@ export function NavbarWrapper() {
                   <p className="truncate text-xs text-text-muted">
                     @{user?.username ?? ""}
                   </p>
-                  <p className="truncate text-xs text-text-muted">
-                    {user?.email ?? ""}
-                  </p>
                 </div>
               </div>
               <Tooltip label="Închide meniul" side="left">

@@ -301,7 +301,6 @@ export default function AdminPage() {
                   <span className="text-xs text-text-muted">
                     @{user.username}
                   </span>
-                  <span className="text-xs text-text-muted">{user.email}</span>
                   {user.verified && (
                     <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
                       Verificat

@@ -9,13 +9,13 @@ import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { signUp } from "~/lib/auth-client";
+import { handleToEmail } from "~/lib/user";
 
 const SignUpPage = () => {
   const router = useRouter();
   const [formData, setFormData] = useState({
     username: "",
     name: "",
-    email: "",
     password: "",
     location: "RO",
     bio: "",
@@ -30,7 +30,7 @@ const SignUpPage = () => {
     try {
       const handle = formData.username.trim().toLowerCase();
       const { error: signUpError } = await signUp.email({
-        email: formData.email,
+        email: handleToEmail(handle),
         password: formData.password,
         name: formData.name.trim() || handle,
         username: handle,
@@ -78,7 +78,8 @@ const SignUpPage = () => {
             title="3-50 caractere: litere, cifre, underscore sau punct"
           />
           <p className="text-sm text-text-muted">
-            Unic și permanent. Litere, cifre, underscore sau punct.
+            Unic și permanent. Te vei conecta cu acest handle. Litere, cifre,
+            underscore sau punct.
           </p>
         </div>
 
@@ -89,18 +90,6 @@ const SignUpPage = () => {
             className="w-full"
             value={formData.name}
             onChange={handleChange("name")}
-            required
-          />
-        </div>
-
-        <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Email</h1>
-          <StyledInput
-            type="email"
-            placeholder="Email"
-            className="w-full"
-            value={formData.email}
-            onChange={handleChange("email")}
             required
           />
         </div>

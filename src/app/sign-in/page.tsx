@@ -7,10 +7,11 @@ import { useState } from "react";
 import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { signIn } from "~/lib/auth-client";
+import { handleToEmail } from "~/lib/user";
 
 const SignInPage = () => {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -21,11 +22,11 @@ const SignInPage = () => {
     setIsLoading(true);
     try {
       const { error: signInError } = await signIn.email({
-        email,
+        email: handleToEmail(username),
         password,
       });
       if (signInError) {
-        setError(signInError.message ?? "Email sau parolă incorectă.");
+        setError(signInError.message ?? "Handle sau parolă incorectă.");
         return;
       }
       router.push("/feed");
@@ -61,12 +62,12 @@ const SignInPage = () => {
         className="flex w-full max-w-sm flex-col gap-4"
       >
         <Input
-          type="email"
-          placeholder="Email"
+          type="text"
+          placeholder="Handle"
           required
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
           className="border border-primary bg-background"
         />
         <Input

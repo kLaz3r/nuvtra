@@ -24,7 +24,6 @@ type FormData = {
   id: string;
   name: string;
   username: string;
-  email: string;
   avatar: string | null;
   location: string;
   bio: string;
@@ -42,7 +41,6 @@ const SettingsPage = () => {
     id: "",
     name: "",
     username: "",
-    email: "",
     location: "RO",
     bio: "",
     avatar: null,
@@ -74,7 +72,6 @@ const SettingsPage = () => {
         const userData = (await response.json()) as {
           name: string;
           username: string;
-          email: string;
           location: string | null;
           bio: string | null;
           avatar: string | null;
@@ -89,7 +86,6 @@ const SettingsPage = () => {
           id: userId,
           name: userData.name ?? userData.username ?? "",
           username: userData.username ?? "",
-          email: userData.email ?? "",
           location: resolveCountryCode(userData.location ?? "RO") || "RO",
           bio: userData.bio ?? "",
           avatar: userData.avatar ?? null,
@@ -127,7 +123,6 @@ const SettingsPage = () => {
         user?: {
           name: string;
           username: string;
-          email: string;
           location: string | null;
           bio: string | null;
           avatar: string | null;
@@ -292,19 +287,6 @@ const SettingsPage = () => {
           </p>
         </div>
 
-        <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Email</h1>
-          <StyledInput
-            type="email"
-            placeholder="Email"
-            className="w-full"
-            value={formData.email}
-            readOnly
-          />
-          <p className="text-sm text-text-muted">
-            Emailul este legat de cont și nu poate fi schimbat.
-          </p>
-        </div>
         <div className="flex w-full flex-col items-start justify-start gap-2">
           <h1 className="text-2xl font-semibold">Țară</h1>
           <CountrySelect

@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { env } from "~/env";
+import { handleToEmail } from "~/lib/user";
 import { db } from "~/server/db";
 import {
   accounts,
@@ -90,6 +91,7 @@ export const auth = betterAuth({
           return {
             data: {
               ...user,
+              email: handleToEmail(handle),
               username: handle,
               name: displayName,
             },
