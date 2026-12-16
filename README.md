@@ -67,6 +67,12 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Trending topics** — hashtag extraction on posts, `#hashtag` trending sidebar with counts, and hashtag search links.
 - **Saved posts** — save/unsave posts, `/saved` page with cursor-paginated saved posts, and navbar shortcut.
 - **Share** — native Web Share API when available, otherwise copy post link to clipboard with feedback.
+- **Direct messages** — 1:1 conversations with unread counts, read-state tracking, polling and cursor-loaded message history.
+- **Stories** — image/caption stories that expire automatically after 24 hours, viewer modal, and author-only deletion.
+- **Collections** — saved posts can be organized into named collections with ownership checks and paginated collection views.
+- **Mentions & hashtags** — `@username` mentions create notifications and link to profiles; `#hashtags` link to search and power trending topics.
+- **Verification** — `verified` flag on users with a verified badge across posts, profiles, search, messages and suggestions (managed server-side, not self-editable).
+- **Follow suggestions** — recommended accounts ranked by mutual connections and follower count, excluding self and already-followed users.
 - **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -233,6 +239,7 @@ erDiagram
 │   ├── 0000_init.sql          # Complete schema (idempotent, fresh + upgrade)
 │   ├── 0001_db_hardening.sql  # Constraints and indexes
 │   ├── 0002_feed_features.sql # Hashtags column, saved_post table, backfill
+│   ├── 0003_social_interactions.sql # Messages, stories, collections, mentions, verification
 │   └── meta/                  # Drizzle migration metadata
 ├── docs/screenshots/          # README screenshots
 ├── e2e/app.spec.ts            # Playwright end-to-end tests
@@ -255,7 +262,9 @@ erDiagram
 │   │   │   ├── notifications/ # List / mark read
 │   │   │   ├── search/        # Search posts / users
 │   │   │   └── users/         # Get / update profile
-│   │   ├── feed/              # Authenticated feed
+│   │   ├── feed/              # Authenticated feed with tabs, stories, trending, suggestions
+│   ├── messages/          # Direct messaging UI
+│   ├── saved/             # Saved posts + collections
 │   │   ├── post/[post-id]/    # Post detail + comments
 │   │   ├── user/[user-id]/    # Profiles, followers, following
 │   │   ├── search/            # Search page
@@ -415,6 +424,15 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `GET` | `/api/posts/saved` | Cursor-paginated saved posts for current user |
 | `POST` | `/api/posts/save` · `/api/posts/unsave` | Save or unsave a post (unique per user/post) |
 | `GET` | `/api/posts/trending` | Top hashtags from the last 30 days with post counts |
+| `POST` | `/api/messages/send` | Send a direct message |
+| `GET` | `/api/messages/get` | Cursor-paginated thread with a user; marks incoming messages read |
+| `GET` | `/api/messages/conversations` | Recent conversations with last message and unread count |
+| `GET/POST` | `/api/stories` | List active (non-expired) stories / create a 24h story |
+| `POST` | `/api/stories/delete` | Delete own story |
+| `GET/POST` | `/api/collections` | List collections with item counts / create a collection |
+| `POST` | `/api/collections/add` · `/api/collections/remove` · `/api/collections/delete` | Manage collection items/collections |
+| `GET` | `/api/collections/posts` | Cursor-paginated posts inside an owned collection |
+| `GET` | `/api/follow/suggestions` | Follow suggestions ranked by mutual follows and followers |
 | `GET` | `/api/posts/get/[post-id]` | Post detail with author, likes, and first 20 comments + `commentsNextCursor` |
 | `POST` | `/api/comments/create` | Comment on a post (trimmed, 1–1000 chars) |
 | `POST` | `/api/comments/delete` | Delete own comment |
@@ -450,6 +468,7 @@ Testing is split into three layers:
 - **UI behavior (RTL):** `ImageUploadButton` rejects invalid files before upload; `InteractionButtons` updates optimistically and blocks duplicate in-flight clicks.
 - **Cursor/validation helpers:** unit tests for cursor encoding/decoding, limit clamping, hashtag extraction, and image validation.
 - **Feed enhancements:** Following tab isolation, interest-based For You ranking/suggestion flag, saved-post save/unsave/list flow, trending hashtags, and feed E2E checks for tabs, save/share, and trending topics.
+- **Social interactions:** mention extraction/notifications, verification state in search results, direct-message unread/read-state flow, 24-hour story expiry + ownership, bookmarks collections CRUD/ownership, and follow suggestion exclusion rules.
 
 ### Run locally
 
@@ -543,6 +562,9 @@ pnpm dlx vercel --prod
 ## Known Limitations & Roadmap
 
 - UI copy is in Romanian only.
+- User verification is a database-managed flag (`nuvtra_user.verified`) with no admin UI or request workflow yet.
+- Stories have a 24-hour expiry filter and cleanup is lazy (expired rows are filtered at query time; no scheduled purge job).
+- Direct messages use polling (4–5s intervals) rather than WebSockets/Realtime.
 - Email verification, password reset, and OAuth providers are not implemented yet.
 - No automated tests or CI workflow yet.
 - Image uploads are limited to 4 MB and image content types.

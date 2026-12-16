@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
+import { isUniqueViolation } from "~/lib/db-errors";
 import { getUserFromRequest } from "~/server/session";
 
 type UserData = {
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
       user: updatedUser[0],
     });
   } catch (error: unknown) {
-    if ((error as { code?: string }).code === "23505") {
+    if (isUniqueViolation(error)) {
       return NextResponse.json(
         { error: "Username or email already exists" },
         { status: 409 },

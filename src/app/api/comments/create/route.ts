@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import { extractMentions } from "~/lib/mentions";
 import { createNotification } from "~/lib/notifications";
 import { db } from "~/server/db";
 import { comments } from "~/server/db/schema";
+import { notifyMentions } from "~/server/mentions";
 import { getUserFromRequest } from "~/server/session";
 
 type CreateCommentRequest = {
@@ -45,12 +47,14 @@ export async function POST(request: Request) {
     }
 
     const userId = currentUser.id;
+    const mentions = extractMentions(content);
     const newComment = await db
       .insert(comments)
       .values({
         postId,
         content,
         authorId: userId,
+        mentions,
       })
       .returning();
 
@@ -63,6 +67,15 @@ export async function POST(request: Request) {
         postId: postId,
       });
     }
+
+    await notifyMentions({
+      usernames: mentions,
+      actorId: userId,
+      actorUsername: currentUser.username ?? currentUser.name,
+      postId,
+      context: "într-un comentariu",
+      excludeIds: [post.author.id],
+    });
 
     return NextResponse.json({
       message: "Comment created successfully",

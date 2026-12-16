@@ -51,6 +51,7 @@ export async function GET(request: Request) {
         email: users.email,
         bio: users.bio,
         avatar: users.avatar,
+        verified: users.verified,
         createdAt: users.createdAt,
         location: users.location,
       })

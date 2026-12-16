@@ -24,6 +24,7 @@ export type PostType = {
     email: string;
     bio: string | null;
     location: string | null;
+    verified?: boolean;
     createdAt: string;
   };
   comments?: {
@@ -36,6 +37,7 @@ export type PostType = {
       username: string;
       avatar: string | null;
       location: string | null;
+      verified?: boolean;
     };
   }[];
   likes: {
@@ -53,9 +55,11 @@ type PostsResponse = {
 export default function InfinitePosts({
   tab,
   saved = false,
+  collectionId,
 }: {
   tab?: "for-you" | "following";
   saved?: boolean;
+  collectionId?: string;
 } = {}) {
   const [posts, setPosts] = useState<PostType[]>([]);
   const [hasMore, setHasMore] = useState(true);
@@ -74,8 +78,13 @@ export default function InfinitePosts({
     try {
       const params = new URLSearchParams({ limit: String(limit) });
       if (cursor) params.set("cursor", cursor);
-      if (tab && !saved) params.set("tab", tab);
-      const endpoint = saved ? "/api/posts/saved" : "/api/posts/get";
+      if (tab && !saved && !collectionId) params.set("tab", tab);
+      if (collectionId) params.set("collectionId", collectionId);
+      const endpoint = collectionId
+        ? "/api/collections/posts"
+        : saved
+          ? "/api/posts/saved"
+          : "/api/posts/get";
       const res = await fetch(`${endpoint}?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to fetch posts");
       const data = (await res.json()) as PostsResponse;
@@ -95,7 +104,7 @@ export default function InfinitePosts({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [saved, tab]);
+  }, [collectionId, saved, tab]);
 
   useEffect(() => {
     void loadPosts();
@@ -139,6 +148,7 @@ export default function InfinitePosts({
                     bio: author.bio,
                     location: author.location,
                     avatar: author.avatar,
+                    verified: author.verified,
                     createdAt: author.createdAt,
                   }
                 : {
@@ -172,7 +182,9 @@ export default function InfinitePosts({
       <div ref={loadMoreRef} className="h-1 w-full" />
       {!loading && posts.length === 0 && (
         <p>
-          {saved
+          {collectionId
+            ? "Această colecție este goală."
+            : saved
             ? "Nu ai postări salvate."
             : tab === "following"
               ? "Nu urmărești încă pe nimeni sau nu există postări."

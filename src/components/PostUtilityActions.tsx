@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "~/lib/auth-client";
 
 export function PostUtilityActions({
@@ -17,6 +17,33 @@ export function PostUtilityActions({
   const [saved, setSaved] = useState(initialSaved);
   const [isPending, setIsPending] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [collections, setCollections] = useState<{ id: string; name: string }[]>([]);
+  const [collectionMessage, setCollectionMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!saved) return;
+    void (async () => {
+      const res = await fetch("/api/collections");
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        collections: { id: string; name: string }[];
+      };
+      setCollections(data.collections);
+    })();
+  }, [saved]);
+
+  const handleAddToCollection = async (collectionId: string) => {
+    if (!collectionId) return;
+    const res = await fetch("/api/collections/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ collectionId, postId }),
+    });
+    if (res.ok) {
+      setCollectionMessage("Adăugat în colecție");
+      setTimeout(() => setCollectionMessage(null), 2000);
+    }
+  };
 
   const handleToggleSave = async () => {
     if (!session?.user || isPending) return;
@@ -83,6 +110,27 @@ export function PostUtilityActions({
       >
         {copied ? "Copiat!" : "Distribuie"}
       </button>
+      {saved && collections.length > 0 && (
+        <select
+          aria-label="Adaugă în colecție"
+          defaultValue=""
+          onChange={(e) => {
+            void handleAddToCollection(e.target.value);
+            e.target.value = "";
+          }}
+          className="rounded-md border border-primary/40 bg-background px-2 py-1 text-xs text-text-muted"
+        >
+          <option value="">Adaugă în colecție</option>
+          {collections.map((collection) => (
+            <option key={collection.id} value={collection.id}>
+              {collection.name}
+            </option>
+          ))}
+        </select>
+      )}
+      {collectionMessage && (
+        <span className="text-xs text-primary">{collectionMessage}</span>
+      )}
     </div>
   );
 }

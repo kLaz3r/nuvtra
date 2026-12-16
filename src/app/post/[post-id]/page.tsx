@@ -4,6 +4,8 @@ import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { type Post as PostType, Post } from "~/components/Post";
+import { RichText } from "~/components/RichText";
+import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { useSession } from "~/lib/auth-client";
 
 type CommentItem = {
@@ -15,6 +17,7 @@ type CommentItem = {
     username: string;
     avatar: string | null;
     location?: string | null;
+    verified?: boolean;
   };
 };
 
@@ -209,8 +212,9 @@ const Comments = ({
                   alt="comment author avatar"
                   className="h-8 w-8 rounded-full"
                 />
-                <p className="text-sm font-semibold">
+                <p className="flex items-center gap-1 text-sm font-semibold">
                   {comment.author.username}
+                  {comment.author.verified && <VerifiedBadge />}
                 </p>
               </div>
               <p className="text-text-muted text-sm">
@@ -227,7 +231,10 @@ const Comments = ({
               </button>
             )}
           </div>
-          <p className="text-text-muted text-sm">{comment.content}</p>
+          <RichText
+            content={comment.content}
+            className="text-text-muted text-sm"
+          />
         </div>
       ))}
     </div>

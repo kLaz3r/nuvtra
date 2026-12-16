@@ -1,8 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { extractHashtags } from "~/lib/hashtags";
+import { extractMentions } from "~/lib/mentions";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
+import { notifyMentions } from "~/server/mentions";
 import { getUserFromRequest } from "~/server/session";
 
 type UpdatePostRequest = {
@@ -40,22 +42,40 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid image URL" }, { status: 400 });
     }
 
-    const updated = await db
-      .update(posts)
-      .set({
-        content,
-        hashtags: extractHashtags(content),
-        ...(body.image !== undefined ? { imageUrl: body.image } : {}),
-      })
-      .where(and(eq(posts.id, body.postId), eq(posts.authorId, currentUser.id)))
-      .returning();
-
-    if (updated.length === 0) {
+    const existing = await db.query.posts.findFirst({
+      where: and(
+        eq(posts.id, body.postId),
+        eq(posts.authorId, currentUser.id),
+      ),
+    });
+    if (!existing) {
       return NextResponse.json(
         { error: "Post not found or not owned by you" },
         { status: 404 },
       );
     }
+
+    const hashtags = extractHashtags(content);
+    const mentions = extractMentions(content);
+    const updated = await db
+      .update(posts)
+      .set({
+        content,
+        hashtags,
+        mentions,
+        ...(body.image !== undefined ? { imageUrl: body.image } : {}),
+      })
+      .where(eq(posts.id, body.postId))
+      .returning();
+
+    const newMentions = mentions.filter((m) => !existing.mentions.includes(m));
+    await notifyMentions({
+      usernames: newMentions,
+      actorId: currentUser.id,
+      actorUsername: currentUser.username ?? currentUser.name,
+      postId: body.postId,
+      context: "într-o postare",
+    });
 
     return NextResponse.json({ post: updated[0] });
   } catch (error) {

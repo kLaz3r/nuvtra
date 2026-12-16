@@ -13,7 +13,7 @@ import { ThemeToggle } from "./theme-toggle";
 
 type Notification = {
   id: string;
-  type: "LIKE" | "COMMENT" | "FOLLOW";
+  type: "LIKE" | "COMMENT" | "FOLLOW" | "MENTION";
   message: string;
   isRead: boolean;
   timestamp: Date;
@@ -42,6 +42,8 @@ function NotificationItem({
         return <CommentIcon />;
       case "FOLLOW":
         return <UserIcon />;
+      case "MENTION":
+        return <span className="font-bold">@</span>;
       default:
         return null;
     }
@@ -70,6 +72,13 @@ function NotificationItem({
           break;
         case "FOLLOW":
           router.push(`/user/${notification.creator.id}`);
+          break;
+        case "MENTION":
+          if (notification.postId) {
+            router.push(`/post/${notification.postId}`);
+          } else {
+            router.push(`/user/${notification.creator.id}`);
+          }
           break;
       }
     } catch (error) {
@@ -251,6 +260,9 @@ export function NavbarWrapper() {
           <Link aria-label="Search" href="/search">
             <SearchIconSVG />
           </Link>
+          <Link aria-label="Messages" href="/messages">
+            <MessageIconSVG />
+          </Link>
           <Link aria-label="Saved posts" href="/saved">
             <BookmarkIconSVG />
           </Link>
@@ -428,6 +440,25 @@ const BookmarkIconSVG = () => {
       className="text-accent"
     >
       <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+    </svg>
+  );
+};
+
+const MessageIconSVG = () => {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="23"
+      height="23"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="text-accent"
+    >
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
     </svg>
   );
 };

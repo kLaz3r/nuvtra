@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { FollowSuggestions } from "~/components/FollowSuggestions";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
 import InfinitePosts from "~/components/InfinitePosts.client";
+import { StoriesBar } from "~/components/StoriesBar";
 import { TrendingTopics } from "~/components/TrendingTopics";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { useSession } from "~/lib/auth-client";
@@ -61,6 +63,7 @@ const FeedPage = () => {
     <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-2 py-6 text-text">
       <div className="flex w-full max-w-[1100px] flex-col items-center justify-center gap-6 lg:flex-row lg:items-start">
         <div className="flex w-full max-w-[500px] flex-col items-center gap-4 md:max-w-[650px]">
+          <StoriesBar />
           <CreatePost currentUser={currentUser} />
           <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary/30 p-1">
             <button
@@ -90,6 +93,7 @@ const FeedPage = () => {
         </div>
         <div className="w-full max-w-[500px] md:max-w-[650px] lg:sticky lg:top-4 lg:max-w-[300px]">
           <TrendingTopics />
+          <FollowSuggestions />
         </div>
       </div>
     </div>

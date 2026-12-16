@@ -1,0 +1,239 @@
+"use client";
+
+import Image from "next/image";
+import { useCallback, useEffect, useState } from "react";
+import { ImageUploadButton } from "~/components/ImageUploadButton";
+import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { useSession } from "~/lib/auth-client";
+import { VerifiedBadge } from "~/components/VerifiedBadge";
+
+type Story = {
+  id: string;
+  authorId: string;
+  imageUrl: string;
+  caption: string | null;
+  expiresAt: string;
+  createdAt: string;
+  author: {
+    id: string;
+    username: string;
+    avatar: string | null;
+    verified: boolean;
+  };
+};
+
+export function StoriesBar() {
+  const { data: session } = useSession();
+  const [stories, setStories] = useState<Story[]>([]);
+  const [selected, setSelected] = useState<Story | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [caption, setCaption] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isPosting, setIsPosting] = useState(false);
+
+  const loadStories = useCallback(async () => {
+    const res = await fetch("/api/stories");
+    if (!res.ok) return;
+    const data = (await res.json()) as { stories: Story[] };
+    setStories(data.stories);
+  }, []);
+
+  useEffect(() => {
+    void loadStories();
+    const id = setInterval(() => void loadStories(), 60_000);
+    return () => clearInterval(id);
+  }, [loadStories]);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!imageUrl) {
+      setError("Încarcă o imagine pentru story.");
+      return;
+    }
+    setIsPosting(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/stories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageUrl, caption }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? "Failed to create story");
+      }
+      setIsCreateOpen(false);
+      setImageUrl(null);
+      setCaption("");
+      await loadStories();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create story");
+    } finally {
+      setIsPosting(false);
+    }
+  };
+
+  const handleDelete = async (storyId: string) => {
+    if (!window.confirm("Ștergi acest story?")) return;
+    const res = await fetch("/api/stories/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ storyId }),
+    });
+    if (res.ok) {
+      setSelected(null);
+      await loadStories();
+    }
+  };
+
+  return (
+    <>
+      <div className="flex w-full items-start gap-4 overflow-x-auto rounded-lg border border-primary/30 bg-background p-4 shadow-post">
+        <button
+          type="button"
+          onClick={() => setIsCreateOpen(true)}
+          className="flex shrink-0 flex-col items-center gap-1"
+        >
+          <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-primary text-2xl font-bold text-primary">
+            +
+          </div>
+          <span className="text-xs font-semibold">Adaugă story</span>
+        </button>
+        {stories.map((story) => (
+          <button
+            key={story.id}
+            type="button"
+            onClick={() => setSelected(story)}
+            className="flex shrink-0 flex-col items-center gap-1"
+          >
+            <div className="rounded-full bg-gradient-to-tr from-primary to-secondary p-[2px]">
+              <Avatar className="h-16 w-16 border-2 border-background">
+                <AvatarImage
+                  src={story.author.avatar ?? "/default-avatar.png"}
+                />
+                <AvatarFallback>
+                  {story.author.username[0]?.toUpperCase() ?? "U"}
+                </AvatarFallback>
+              </Avatar>
+            </div>
+            <span className="max-w-16 truncate text-xs">
+              {story.author.username}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {isCreateOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <form
+            onSubmit={(e) => void handleCreate(e)}
+            className="flex w-full max-w-md flex-col gap-4 rounded-lg border border-primary/50 bg-background p-6 text-text"
+          >
+            <h2 className="text-xl font-semibold">Story nou (24h)</h2>
+            {imageUrl && (
+              <div className="relative h-64 w-full overflow-hidden rounded-md">
+                <Image
+                  src={imageUrl}
+                  alt="story preview"
+                  fill
+                  style={{ objectFit: "contain" }}
+                />
+              </div>
+            )}
+            <ImageUploadButton
+              readyText={imageUrl ? "Schimbă imaginea" : "Încarcă imaginea"}
+              onUploadComplete={setImageUrl}
+              onUploadError={setError}
+            />
+            <Input
+              placeholder="Text story (opțional)"
+              value={caption}
+              maxLength={300}
+              onChange={(e) => setCaption(e.target.value)}
+            />
+            {error && <p className="text-sm text-error">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(false)}
+                className="rounded-md border border-primary px-4 py-2 font-semibold text-primary"
+              >
+                Anulează
+              </button>
+              <Button
+                type="submit"
+                disabled={isPosting || !imageUrl}
+                className="bg-primary font-bold text-background"
+              >
+                {isPosting ? "Se postează..." : "Publică"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {selected && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setSelected(null)}
+        >
+          <div
+            className="relative flex max-h-[90vh] w-full max-w-lg flex-col gap-3 rounded-lg bg-background p-4 text-text"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Avatar>
+                  <AvatarImage
+                    src={selected.author.avatar ?? "/default-avatar.png"}
+                  />
+                  <AvatarFallback>
+                    {selected.author.username[0] ?? "U"}
+                  </AvatarFallback>
+                </Avatar>
+                <span className="flex items-center gap-1 font-semibold">
+                  {selected.author.username}
+                  {selected.author.verified && <VerifiedBadge />}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {session?.user.id === selected.authorId && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDelete(selected.id)}
+                    className="text-xs font-semibold text-red-400 hover:underline"
+                  >
+                    Șterge
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelected(null)}
+                  className="text-sm font-semibold text-primary"
+                >
+                  Închide
+                </button>
+              </div>
+            </div>
+            <div className="relative h-[55vh] w-full overflow-hidden rounded-md">
+              <Image
+                src={selected.imageUrl}
+                alt="story"
+                fill
+                style={{ objectFit: "contain" }}
+              />
+            </div>
+            {selected.caption && <p>{selected.caption}</p>}
+            <p className="text-xs text-text-muted">
+              Expiră la{" "}
+              {new Date(selected.expiresAt).toLocaleString("ro-RO")}
+            </p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

@@ -70,6 +70,7 @@ export async function GET(request: Request) {
                 username: true,
                 avatar: true,
                 location: true,
+                verified: true,
               },
             },
           },

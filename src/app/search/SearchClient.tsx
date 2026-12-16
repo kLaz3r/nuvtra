@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { type Post, Post as PostComponent, type User } from "~/components/Post";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { Input } from "~/components/ui/input";
 
 type UsersResponse = { users: User[]; nextCursor: string | null };
@@ -20,6 +21,7 @@ type RawPost = {
     bio: string | null;
     location: string | null;
     avatar: string | null;
+    verified?: boolean;
     createdAt: string;
   };
   comments?: {
@@ -234,7 +236,10 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
                             </AvatarFallback>
                           </Avatar>
                           <div>
-                            <h3 className="font-semibold">{user.username}</h3>
+                            <div className="flex items-center gap-1.5">
+                              <h3 className="font-semibold">{user.username}</h3>
+                              {user.verified && <VerifiedBadge />}
+                            </div>
                             {user.bio && (
                               <p className="text-muted text-sm">{user.bio}</p>
                             )}

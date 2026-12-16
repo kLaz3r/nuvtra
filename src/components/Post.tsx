@@ -2,6 +2,8 @@ import Image from "next/image";
 import InteractionButtons from "~/components/InteractionButtons.client";
 import { PostActions } from "~/components/PostActions";
 import { PostUtilityActions } from "~/components/PostUtilityActions";
+import { RichText } from "~/components/RichText";
+import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 
 export type User = {
@@ -12,6 +14,7 @@ export type User = {
   createdAt: string | Date;
   location: string | null;
   avatar: string | null;
+  verified?: boolean;
 };
 
 export type Post = {
@@ -34,6 +37,7 @@ export type Post = {
       id: string;
       username: string;
       avatar: string | null;
+      verified?: boolean;
     };
   }[];
   likes: {
@@ -56,7 +60,10 @@ export const Post = ({ post }: { post: Post }) => {
             <AvatarImage src={post.author.avatar ?? "/default-avatar.png"} />
             <AvatarFallback>{post.author.username[0]}</AvatarFallback>
           </Avatar>
-          <h2 className="text-lg font-semibold">{post.author.username}</h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-lg font-semibold">{post.author.username}</h2>
+            {post.author.verified && <VerifiedBadge />}
+          </div>
         </a>
         <div className="flex items-center gap-3">
           <PostActions
@@ -77,7 +84,7 @@ export const Post = ({ post }: { post: Post }) => {
           Sugerat pentru tine
         </span>
       )}
-      <p className="whitespace-pre-wrap">{post.content}</p>
+      <RichText content={post.content} />
       {post.imageUrl && (
         <div className="relative h-96 w-full">
           <Image

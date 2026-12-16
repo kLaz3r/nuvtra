@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
-import { eq } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import FollowButton from "~/components/FollowButton";
+import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { Post } from "~/components/Post";
 import { Textarea } from "~/components/ui/textarea";
 import { db } from "~/server/db";
@@ -20,7 +21,10 @@ export default async function UserProfile({
   const currentUser = await getCurrentUser();
 
   const user = await db.query.users.findFirst({
-    where: eq(users.id, userIdSlug),
+    where: or(
+      eq(users.id, userIdSlug),
+      sql`lower(${users.username}) = ${userIdSlug.toLowerCase()}`,
+    ),
     with: {
       posts: true,
       comments: true,
@@ -135,9 +139,12 @@ export default async function UserProfile({
           />
         </div>
         <div className="flex flex-col items-start justify-start gap-2">
-          <h1 className="text-4xl font-semibold md:text-6xl">
-            {user.username}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-4xl font-semibold md:text-6xl">
+              {user.username}
+            </h1>
+            {user.verified && <VerifiedBadge className="h-6 w-6" />}
+          </div>
           <h3 className="text-lg font-normal md:text-2xl">{user.location}</h3>
           <div className="flex w-full flex-wrap items-center justify-between gap-4">
             <h3 className="text-lg font-normal">
@@ -168,10 +175,18 @@ export default async function UserProfile({
               Editează profilul
             </Link>
           ) : (
-            <FollowButton
-              followingId={user.id}
-              className="mt-2 rounded-md bg-gradient-to-r from-primary to-secondary px-6 py-2 text-lg font-semibold text-white transition-transform hover:scale-105"
-            ></FollowButton>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <FollowButton
+                followingId={user.id}
+                className="rounded-md bg-gradient-to-r from-primary to-secondary px-6 py-2 text-lg font-semibold text-white transition-transform hover:scale-105"
+              ></FollowButton>
+              <Link
+                href={`/messages?userId=${user.id}`}
+                className="rounded-md border border-primary px-6 py-2 text-lg font-semibold text-primary hover:bg-primary/10"
+              >
+                Trimite mesaj
+              </Link>
+            </div>
           )}
         </div>
       </div>

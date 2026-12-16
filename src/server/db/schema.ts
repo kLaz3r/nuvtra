@@ -21,6 +21,7 @@ export const users = pgTable("user", {
   username: varchar("username", { length: 256 }).notNull().unique(),
   email: varchar("email", { length: 256 }).notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
+  verified: boolean("verified").default(false).notNull(),
   image: varchar("image", { length: 512 }),
   bio: text("bio"),
   avatar: varchar("avatar", { length: 512 }),
@@ -102,6 +103,10 @@ export const posts = pgTable("post", {
     .array()
     .default(sql`ARRAY[]::text[]`)
     .notNull(),
+  mentions: text("mentions")
+    .array()
+    .default(sql`ARRAY[]::text[]`)
+    .notNull(),
   timestamp: timestamp("timestamp", { withTimezone: true })
     .default(sql`CURRENT_TIMESTAMP`)
     .notNull(),
@@ -132,6 +137,10 @@ export const comments = pgTable("comment", {
   authorId: varchar("author_id", { length: 256 })
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
+  mentions: text("mentions")
+    .array()
+    .default(sql`ARRAY[]::text[]`)
+    .notNull(),
 }, (table) => ({
   postIdIdx: index("nuvtra_comment_post_id_idx").on(table.postId),
   timestampIdx: index("nuvtra_comment_timestamp_idx").on(table.timestamp),
@@ -190,6 +199,7 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "LIKE",
   "COMMENT",
   "FOLLOW",
+  "MENTION",
 ]);
 
 export const notifications = pgTable("notification", {
@@ -251,6 +261,98 @@ export const follows = pgTable("follow", {
     "nuvtra_follow_no_self_check",
     sql`${table.followerId} <> ${table.followingId}`,
   ),
+}));
+
+export const messages = pgTable("message", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  senderId: varchar("sender_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  recipientId: varchar("recipient_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  content: text("content").notNull(),
+  readAt: timestamp("read_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  senderRecipientIdx: index("nuvtra_message_sender_recipient_idx").on(
+    table.senderId,
+    table.recipientId,
+    table.createdAt,
+  ),
+  recipientUnreadIdx: index("nuvtra_message_recipient_unread_idx").on(
+    table.recipientId,
+    table.readAt,
+  ),
+}));
+
+export const stories = pgTable("story", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  authorId: varchar("author_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  imageUrl: varchar("image_url", { length: 512 }).notNull(),
+  caption: text("caption"),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  authorIdIdx: index("nuvtra_story_author_id_idx").on(table.authorId),
+  expiresAtIdx: index("nuvtra_story_expires_at_idx").on(table.expiresAt),
+}));
+
+export const collections = pgTable("collection", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  userId: varchar("user_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  userCollectionUnique: uniqueIndex("nuvtra_collection_user_name_unique").on(
+    table.userId,
+    table.name,
+  ),
+  userIdIdx: index("nuvtra_collection_user_id_idx").on(table.userId),
+}));
+
+export const collectionPosts = pgTable("collection_post", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  collectionId: uuid("collection_id")
+    .notNull()
+    .references(() => collections.id, { onDelete: "cascade" }),
+  postId: uuid("post_id")
+    .notNull()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  collectionPostUnique: uniqueIndex(
+    "nuvtra_collection_post_collection_post_unique",
+  ).on(table.collectionId, table.postId),
+  collectionIdIdx: index("nuvtra_collection_post_collection_id_idx").on(
+    table.collectionId,
+    table.createdAt,
+  ),
+  postIdIdx: index("nuvtra_collection_post_post_id_idx").on(table.postId),
 }));
 
 // Relations
@@ -354,6 +456,45 @@ export const savedPostsRelations = relations(savedPosts, ({ one }) => ({
   }),
   post: one(posts, {
     fields: [savedPosts.postId],
+    references: [posts.id],
+  }),
+}));
+
+export const messagesRelations = relations(messages, ({ one }) => ({
+  sender: one(users, {
+    fields: [messages.senderId],
+    references: [users.id],
+    relationName: "sentMessages",
+  }),
+  recipient: one(users, {
+    fields: [messages.recipientId],
+    references: [users.id],
+    relationName: "receivedMessages",
+  }),
+}));
+
+export const storiesRelations = relations(stories, ({ one }) => ({
+  author: one(users, {
+    fields: [stories.authorId],
+    references: [users.id],
+  }),
+}));
+
+export const collectionsRelations = relations(collections, ({ one, many }) => ({
+  user: one(users, {
+    fields: [collections.userId],
+    references: [users.id],
+  }),
+  items: many(collectionPosts),
+}));
+
+export const collectionPostsRelations = relations(collectionPosts, ({ one }) => ({
+  collection: one(collections, {
+    fields: [collectionPosts.collectionId],
+    references: [collections.id],
+  }),
+  post: one(posts, {
+    fields: [collectionPosts.postId],
     references: [posts.id],
   }),
 }));
