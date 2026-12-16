@@ -4,7 +4,7 @@ NUVTRA is a modern social media platform built with Next.js, TypeScript, and Pos
 
 ## Features
 
-- **User Authentication**: Secure login and registration via Clerk
+- **User Authentication**: Secure email/password login and registration with self-hosted Better Auth
 - **Social Interactions**: Post creation, comments, likes, and follows
 - **Real-time Notifications**: Alerts for likes, comments, and new followers
 - **Profile Management**: Customizable user profiles with bio and avatar
@@ -16,8 +16,8 @@ NUVTRA is a modern social media platform built with Next.js, TypeScript, and Pos
 - **Frontend**: Next.js 15, React 18, TypeScript, Tailwind CSS
 - **Backend**: Next.js API Routes
 - **Database**: PostgreSQL with Drizzle ORM
-- **Authentication**: Clerk
-- **File Storage**: UploadThing
+- **Authentication**: Better Auth (self-hosted, no external auth service required)
+- **File Storage**: Vercel Blob
 - **Styling**: Tailwind CSS with shadcn/ui components
 
 ## Getting Started
@@ -33,6 +33,8 @@ Create a `.env` file in the root directory with the following variables:
 
 ```
 POSTGRES_URL=postgresql://postgres:password@localhost:5432/nuvtra
+BETTER_AUTH_SECRET=<generate with: openssl rand -base64 32>
+BETTER_AUTH_URL=http://localhost:3000
 NODE_ENV=development
 ```
 
@@ -53,11 +55,12 @@ chmod +x start-database.sh
 pnpm install
 ```
 
-2. Generate and push the database schema:
+2. Apply the database schema (includes the Better Auth tables):
 
 ```bash
-pnpm db:generate
 pnpm db:push
+# or, to apply included migrations:
+# pnpm db:migrate
 ```
 
 ### Development
@@ -85,7 +88,6 @@ The application uses the following main tables:
 
 ### Users
 
-- `POST /api/users/create`: Create a new user
 - `POST /api/users/update`: Update user profile
 - `POST /api/users/get`: Get user details
 
@@ -111,7 +113,7 @@ The application uses the following main tables:
 
 ### File Upload
 
-- `POST /api/uploadthing`: Handle file uploads
+- `POST /api/upload`: Handle authenticated image uploads via Vercel Blob
 
 ## Project Structure
 

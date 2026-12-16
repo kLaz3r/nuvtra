@@ -1,8 +1,7 @@
 import { type Config } from "tailwindcss";
 import { fontFamily } from "tailwindcss/defaultTheme";
-import { withUt } from "uploadthing/tw";
 
-export default withUt({
+export default {
   darkMode: ["class"],
   content: ["./src/**/*.tsx"],
   theme: {
@@ -33,4 +32,4 @@ export default withUt({
   },
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   plugins: [require("tailwindcss-animate")],
-} satisfies Config);
+} satisfies Config;

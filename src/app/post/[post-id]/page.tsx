@@ -1,14 +1,15 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useSession } from "~/lib/auth-client";
 import type { Post as PostType } from "~/components/Post";
 import { Post } from "~/components/Post";
 
 export default function PostPage() {
-  const { user } = useUser();
+  const { data: session } = useSession();
+  const user = session?.user;
   const params = useParams();
   const [post, setPost] = useState<PostType | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -161,7 +162,8 @@ const Comments = ({ comments }: CommentsProps) => {
 
 const CreateComment = () => {
   const params = useParams();
-  const { user } = useUser();
+  const { data: session } = useSession();
+  const user = session?.user;
   const [comment, setComment] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");

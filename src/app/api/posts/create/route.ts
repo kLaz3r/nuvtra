@@ -1,11 +1,19 @@
 import { NextResponse } from "next/server";
-import type { FormData } from "~/app/feed/page";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
   try {
-    const postData = (await request.json()) as FormData;
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const postData = (await request.json()) as {
+      bodyText: string;
+      image: string | null;
+    };
 
     // Validate required fields
     if (!postData.bodyText) {
@@ -19,7 +27,7 @@ export async function POST(request: Request) {
     const newPost = await db
       .insert(posts)
       .values({
-        authorId: postData.authorId,
+        authorId: currentUser.id,
         content: postData.bodyText,
         imageUrl: postData.image ?? null,
       })

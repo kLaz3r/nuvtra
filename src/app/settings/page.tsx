@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/dist/client/components/navigation";
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -10,7 +9,8 @@ import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { cn } from "~/lib/utils";
-import { UploadButton } from "~/utils/uploadthing";
+import { useSession } from "~/lib/auth-client";
+import { ImageUploadButton } from "~/components/ImageUploadButton";
 
 type FormData = {
   id: string;
@@ -23,7 +23,8 @@ type FormData = {
 
 const SettingsPage = () => {
   const router = useRouter();
-  const { user, isLoaded: clerkLoaded } = useUser();
+  const { data: session } = useSession();
+  const userId = session?.user.id;
   const [followers, setFollowers] = useState<number>(0);
   const [following, setFollowing] = useState<number>(0);
   const [formData, setFormData] = useState<FormData>({
@@ -39,7 +40,7 @@ const SettingsPage = () => {
 
   useEffect(() => {
     async function getData() {
-      if (!user) return;
+      if (!userId) return;
 
       try {
         const response = await fetch("/api/users/get", {
@@ -48,7 +49,7 @@ const SettingsPage = () => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            userId: user.id,
+            userId,
           }),
         });
 
@@ -68,7 +69,7 @@ const SettingsPage = () => {
         setFollowers(userData.followedBy.length);
         setFollowing(userData.following.length);
         setFormData({
-          id: user.id,
+          id: userId,
           username: userData.username ?? "",
           email: userData.email ?? "",
           location: userData.location ?? "Romania",
@@ -80,7 +81,7 @@ const SettingsPage = () => {
       }
     }
     void getData();
-  }, [user]);
+  }, [userId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -95,15 +96,6 @@ const SettingsPage = () => {
 
       if (!response.ok) {
         throw new Error("Failed to update user");
-      }
-
-      // Update Clerk profile if avatar changed
-      if (clerkLoaded && user && formData.avatar !== user.imageUrl) {
-        await user.setProfileImage({
-          file: formData.avatar
-            ? await fetch(formData.avatar).then((r) => r.blob())
-            : null,
-        });
       }
 
       // Optional: Add success notification
@@ -134,34 +126,19 @@ const SettingsPage = () => {
             className="rounded-full object-cover"
           />
           <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 transform">
-            <UploadButton
-              endpoint="imageUploader"
+            <ImageUploadButton
+              readyText="Schimbă poza"
               onUploadBegin={() => setIsUploading(true)}
-              onUploadError={() => {
+              onUploadError={(message) => {
                 setIsUploading(false);
-                setError("Failed to upload image");
+                setError(message);
               }}
-              onClientUploadComplete={(res) => {
+              onUploadComplete={(url) => {
                 setIsUploading(false);
-                const uploadedFile = res?.[0];
-                if (uploadedFile?.url) {
-                  setFormData((prev) => ({
-                    ...prev,
-                    avatar: uploadedFile.url,
-                  }));
-                }
-              }}
-              appearance={{
-                button:
-                  "bg-primary hover:bg-primary/80 text-background px-6 py-2 rounded-md whitespace-nowrap min-w-[120px]",
-                allowedContent: "hidden",
-              }}
-              content={{
-                button({ ready }) {
-                  if (ready) return "Schimbă poza";
-                  return "Se încarcă...";
-                },
-                allowedContent: "Poți încărca doar imagini",
+                setFormData((prev) => ({
+                  ...prev,
+                  avatar: url,
+                }));
               }}
             />
           </div>

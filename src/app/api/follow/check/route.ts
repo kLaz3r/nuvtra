@@ -2,14 +2,19 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { follows } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 export async function GET(req: Request) {
   try {
+    const currentUser = await getUserFromRequest(req);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
-    const followerId = searchParams.get("followerId");
+    const followerId = currentUser.id;
     const followingId = searchParams.get("followingId");
 
-    if (!followerId || !followingId) {
+    if (!followingId) {
       return NextResponse.json(
         { error: "Missing required parameters" },
         { status: 400 },

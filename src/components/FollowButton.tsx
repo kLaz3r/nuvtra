@@ -1,8 +1,8 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useSession } from "~/lib/auth-client";
 
 interface FollowButtonProps
   extends Omit<React.ComponentProps<"button">, "children"> {
@@ -14,9 +14,8 @@ export default function FollowButton({
   followingId,
   ...props
 }: FollowButtonProps) {
-  const params = useParams();
-  const userId = params["user-id"] as string;
-  const { user, isLoaded } = useUser();
+  const { data: session, isPending } = useSession();
+  const user = session?.user;
   const [isFollowing, setIsFollowing] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
@@ -59,9 +58,7 @@ export default function FollowButton({
           }),
         },
       );
-      console.log(response, user.id, followingId);
-
-      if (!response.ok) {
+        if (!response.ok) {
         throw new Error("Failed to toggle follow status");
       }
 
@@ -74,7 +71,7 @@ export default function FollowButton({
   };
 
   // Don't show the button if user is not loaded or trying to follow themselves
-  if (!isLoaded || user?.id === followingId) {
+  if (isPending || user?.id === followingId) {
     return null;
   }
 

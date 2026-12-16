@@ -1,10 +1,10 @@
 "use client";
-import { useUser } from "@clerk/nextjs";
 import Image from "next/image";
 import { useEffect, useState } from "react";
+import { useSession } from "~/lib/auth-client";
 import InfinitePosts from "~/components/InfinitePosts.client";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { UploadButton } from "~/utils/uploadthing";
+import { ImageUploadButton } from "~/components/ImageUploadButton";
 
 export type FormData = {
   authorId: string;
@@ -23,13 +23,14 @@ type User = {
 };
 
 const FeedPage = () => {
-  const { isLoaded, user } = useUser();
+  const { data: session, isPending } = useSession();
+  const user = session?.user;
   const [loadingState, setLoadingState] = useState(true);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
 
   useEffect(() => {
     async function getData() {
-      if (!isLoaded) {
+      if (isPending || !user) {
         return null;
       }
       try {
@@ -38,7 +39,7 @@ const FeedPage = () => {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ userId: user!.id }),
+          body: JSON.stringify({ userId: user.id }),
         });
 
         if (!response.ok) {
@@ -53,7 +54,7 @@ const FeedPage = () => {
       }
     }
     void getData();
-  }, [user]);
+  }, [user, isPending]);
 
   if (!currentUser) {
     return null;
@@ -141,23 +142,11 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
         )}
         <div className="flex w-full items-center justify-between">
           {formData.image === null ? (
-            <UploadButton
-              endpoint="imageUploader"
-              onClientUploadComplete={(res): void => {
-                setFormData((prev) => ({ ...prev, image: res[0]!.url }));
+            <ImageUploadButton
+              onUploadComplete={(url) => {
+                setFormData((prev) => ({ ...prev, image: url }));
               }}
-              appearance={{
-                button:
-                  "bg-primary hover:bg-primary/80 text-[rgb(var(--background))] font-bold px-6 py-2 rounded-md whitespace-nowrap min-w-[120px]",
-                allowedContent: "hidden",
-              }}
-              content={{
-                button({ ready }) {
-                  if (ready) return "Încarcă poza";
-                  return "Se încarcă...";
-                },
-                allowedContent: "Poți încărca doar imagini",
-              }}
+              className="text-[rgb(var(--background))]"
             />
           ) : (
             <div></div>

@@ -2,19 +2,24 @@ import { NextResponse } from "next/server";
 import { createNotification } from "~/lib/notifications";
 import { db } from "~/server/db";
 import { comments } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 type CreateCommentRequest = {
   postId: string;
   content: string;
-  userId: string;
 };
 
 export async function POST(request: Request) {
   try {
-    const { postId, content, userId } =
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { postId, content } =
       (await request.json()) as CreateCommentRequest;
 
-    if (!postId || !content || !userId) {
+    if (!postId || !content) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 },
@@ -32,6 +37,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
+    const userId = currentUser.id;
     const newComment = await db
       .insert(comments)
       .values({

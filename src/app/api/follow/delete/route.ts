@@ -2,22 +2,23 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { follows } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 type Follow = {
-  followerId: string;
   followingId: string;
 };
 
 export async function POST(req: Request) {
   try {
-    const {
-      followerId,
-      followingId,
-    }: { followerId: string; followingId: string } =
-      (await req.json()) as Follow;
+    const currentUser = await getUserFromRequest(req);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    const { followingId } = (await req.json()) as Follow;
+    const followerId = currentUser.id;
 
     // Validate input
-    if (!followerId || !followingId) {
+    if (!followingId) {
       return NextResponse.json(
         { error: "Missing required fields" },
         { status: 400 },

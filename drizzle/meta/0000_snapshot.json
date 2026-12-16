@@ -1,11 +1,118 @@
 {
-  "id": "d09db0c3-026b-451f-95e4-47734187d544",
+  "id": "d2f4d138-3f9b-4668-bb6c-15762fe774b9",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.nexa_comment": {
-      "name": "nexa_comment",
+    "public.nuvtra_account": {
+      "name": "nuvtra_account",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(256)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_id": {
+          "name": "provider_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "varchar(256)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "access_token": {
+          "name": "access_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token": {
+          "name": "refresh_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "id_token": {
+          "name": "id_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "access_token_expires_at": {
+          "name": "access_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "refresh_token_expires_at": {
+          "name": "refresh_token_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "password": {
+          "name": "password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "nuvtra_account_user_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_account_user_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_account",
+          "tableTo": "nuvtra_user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.nuvtra_comment": {
+      "name": "nuvtra_comment",
       "schema": "",
       "columns": {
         "id": {
@@ -36,17 +143,17 @@
         },
         "author_id": {
           "name": "author_id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
         }
       },
       "indexes": {},
       "foreignKeys": {
-        "nexa_comment_post_id_nexa_post_id_fk": {
-          "name": "nexa_comment_post_id_nexa_post_id_fk",
-          "tableFrom": "nexa_comment",
-          "tableTo": "nexa_post",
+        "nuvtra_comment_post_id_nuvtra_post_id_fk": {
+          "name": "nuvtra_comment_post_id_nuvtra_post_id_fk",
+          "tableFrom": "nuvtra_comment",
+          "tableTo": "nuvtra_post",
           "columnsFrom": [
             "post_id"
           ],
@@ -56,10 +163,10 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "nexa_comment_author_id_nexa_user_id_fk": {
-          "name": "nexa_comment_author_id_nexa_user_id_fk",
-          "tableFrom": "nexa_comment",
-          "tableTo": "nexa_user",
+        "nuvtra_comment_author_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_comment_author_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_comment",
+          "tableTo": "nuvtra_user",
           "columnsFrom": [
             "author_id"
           ],
@@ -71,10 +178,21 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {
+        "nuvtra_comment_id_unique": {
+          "name": "nuvtra_comment_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     },
-    "public.nexa_follow": {
-      "name": "nexa_follow",
+    "public.nuvtra_follow": {
+      "name": "nuvtra_follow",
       "schema": "",
       "columns": {
         "id": {
@@ -86,13 +204,13 @@
         },
         "follower_id": {
           "name": "follower_id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
         },
         "following_id": {
           "name": "following_id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
         },
@@ -106,10 +224,10 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "nexa_follow_follower_id_nexa_user_id_fk": {
-          "name": "nexa_follow_follower_id_nexa_user_id_fk",
-          "tableFrom": "nexa_follow",
-          "tableTo": "nexa_user",
+        "nuvtra_follow_follower_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_follow_follower_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_follow",
+          "tableTo": "nuvtra_user",
           "columnsFrom": [
             "follower_id"
           ],
@@ -119,10 +237,10 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "nexa_follow_following_id_nexa_user_id_fk": {
-          "name": "nexa_follow_following_id_nexa_user_id_fk",
-          "tableFrom": "nexa_follow",
-          "tableTo": "nexa_user",
+        "nuvtra_follow_following_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_follow_following_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_follow",
+          "tableTo": "nuvtra_user",
           "columnsFrom": [
             "following_id"
           ],
@@ -134,10 +252,21 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {
+        "nuvtra_follow_id_unique": {
+          "name": "nuvtra_follow_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     },
-    "public.nexa_like": {
-      "name": "nexa_like",
+    "public.nuvtra_like": {
+      "name": "nuvtra_like",
       "schema": "",
       "columns": {
         "id": {
@@ -149,7 +278,7 @@
         },
         "user_id": {
           "name": "user_id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
         },
@@ -158,21 +287,14 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
-        },
-        "timestamp": {
-          "name": "timestamp",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "CURRENT_TIMESTAMP"
         }
       },
       "indexes": {},
       "foreignKeys": {
-        "nexa_like_user_id_nexa_user_id_fk": {
-          "name": "nexa_like_user_id_nexa_user_id_fk",
-          "tableFrom": "nexa_like",
-          "tableTo": "nexa_user",
+        "nuvtra_like_user_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_like_user_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_like",
+          "tableTo": "nuvtra_user",
           "columnsFrom": [
             "user_id"
           ],
@@ -182,10 +304,10 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "nexa_like_post_id_nexa_post_id_fk": {
-          "name": "nexa_like_post_id_nexa_post_id_fk",
-          "tableFrom": "nexa_like",
-          "tableTo": "nexa_post",
+        "nuvtra_like_post_id_nuvtra_post_id_fk": {
+          "name": "nuvtra_like_post_id_nuvtra_post_id_fk",
+          "tableFrom": "nuvtra_like",
+          "tableTo": "nuvtra_post",
           "columnsFrom": [
             "post_id"
           ],
@@ -197,10 +319,21 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {
+        "nuvtra_like_id_unique": {
+          "name": "nuvtra_like_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     },
-    "public.nexa_notification": {
-      "name": "nexa_notification",
+    "public.nuvtra_notification": {
+      "name": "nuvtra_notification",
       "schema": "",
       "columns": {
         "id": {
@@ -225,15 +358,21 @@
         },
         "user_id": {
           "name": "user_id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
         },
         "created_by_id": {
           "name": "created_by_id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
+        },
+        "post_id": {
+          "name": "post_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "is_read": {
           "name": "is_read",
@@ -252,10 +391,10 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "nexa_notification_user_id_nexa_user_id_fk": {
-          "name": "nexa_notification_user_id_nexa_user_id_fk",
-          "tableFrom": "nexa_notification",
-          "tableTo": "nexa_user",
+        "nuvtra_notification_user_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_notification_user_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_notification",
+          "tableTo": "nuvtra_user",
           "columnsFrom": [
             "user_id"
           ],
@@ -265,12 +404,25 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "nexa_notification_created_by_id_nexa_user_id_fk": {
-          "name": "nexa_notification_created_by_id_nexa_user_id_fk",
-          "tableFrom": "nexa_notification",
-          "tableTo": "nexa_user",
+        "nuvtra_notification_created_by_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_notification_created_by_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_notification",
+          "tableTo": "nuvtra_user",
           "columnsFrom": [
             "created_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "nuvtra_notification_post_id_nuvtra_post_id_fk": {
+          "name": "nuvtra_notification_post_id_nuvtra_post_id_fk",
+          "tableFrom": "nuvtra_notification",
+          "tableTo": "nuvtra_post",
+          "columnsFrom": [
+            "post_id"
           ],
           "columnsTo": [
             "id"
@@ -280,10 +432,21 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {
+        "nuvtra_notification_id_unique": {
+          "name": "nuvtra_notification_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     },
-    "public.nexa_post": {
-      "name": "nexa_post",
+    "public.nuvtra_post": {
+      "name": "nuvtra_post",
       "schema": "",
       "columns": {
         "id": {
@@ -314,17 +477,17 @@
         },
         "author_id": {
           "name": "author_id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
         }
       },
       "indexes": {},
       "foreignKeys": {
-        "nexa_post_author_id_nexa_user_id_fk": {
-          "name": "nexa_post_author_id_nexa_user_id_fk",
-          "tableFrom": "nexa_post",
-          "tableTo": "nexa_user",
+        "nuvtra_post_author_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_post_author_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_post",
+          "tableTo": "nuvtra_user",
           "columnsFrom": [
             "author_id"
           ],
@@ -336,24 +499,120 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {
+        "nuvtra_post_id_unique": {
+          "name": "nuvtra_post_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     },
-    "public.nexa_user": {
-      "name": "nexa_user",
+    "public.nuvtra_session": {
+      "name": "nuvtra_session",
       "schema": "",
       "columns": {
         "id": {
           "name": "id",
-          "type": "uuid",
+          "type": "varchar(256)",
           "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+          "notNull": true
         },
-        "clerk_id": {
-          "name": "clerk_id",
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token": {
+          "name": "token",
+          "type": "varchar(512)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        "ip_address": {
+          "name": "ip_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_agent": {
+          "name": "user_agent",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
           "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "nuvtra_session_user_id_nuvtra_user_id_fk": {
+          "name": "nuvtra_session_user_id_nuvtra_user_id_fk",
+          "tableFrom": "nuvtra_session",
+          "tableTo": "nuvtra_user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "nuvtra_session_token_unique": {
+          "name": "nuvtra_session_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.nuvtra_user": {
+      "name": "nuvtra_user",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(256)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "varchar(256)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
         },
         "username": {
           "name": "username",
@@ -366,6 +625,19 @@
           "type": "varchar(256)",
           "primaryKey": false,
           "notNull": true
+        },
+        "email_verified": {
+          "name": "email_verified",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "image": {
+          "name": "image",
+          "type": "varchar(512)",
+          "primaryKey": false,
+          "notNull": false
         },
         "bio": {
           "name": "bio",
@@ -386,6 +658,13 @@
           "notNull": true,
           "default": "CURRENT_TIMESTAMP"
         },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
         "location": {
           "name": "location",
           "type": "varchar(256)",
@@ -397,28 +676,82 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "nexa_user_clerk_id_unique": {
-          "name": "nexa_user_clerk_id_unique",
+        "nuvtra_user_id_unique": {
+          "name": "nuvtra_user_id_unique",
           "nullsNotDistinct": false,
           "columns": [
-            "clerk_id"
+            "id"
           ]
         },
-        "nexa_user_username_unique": {
-          "name": "nexa_user_username_unique",
+        "nuvtra_user_username_unique": {
+          "name": "nuvtra_user_username_unique",
           "nullsNotDistinct": false,
           "columns": [
             "username"
           ]
         },
-        "nexa_user_email_unique": {
-          "name": "nexa_user_email_unique",
+        "nuvtra_user_email_unique": {
+          "name": "nuvtra_user_email_unique",
           "nullsNotDistinct": false,
           "columns": [
             "email"
           ]
         }
-      }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.nuvtra_verification": {
+      "name": "nuvtra_verification",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "varchar(256)",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "identifier": {
+          "name": "identifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "CURRENT_TIMESTAMP"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
     }
   },
   "enums": {
@@ -434,6 +767,9 @@
   },
   "schemas": {},
   "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
   "_meta": {
     "columns": {},
     "schemas": {},

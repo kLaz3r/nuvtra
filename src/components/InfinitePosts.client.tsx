@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import dynamic from "next/dynamic";
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSession } from "~/lib/auth-client";
 
 // Dynamically import the server component Post so that it can be rendered as needed.
 const Post = dynamic(
@@ -39,7 +39,8 @@ export type PostType = {
 };
 
 export default function InfinitePosts() {
-  const { user } = useUser();
+  const { data: session } = useSession();
+  const user = session?.user;
   const [posts, setPosts] = useState<PostType[]>([]);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);

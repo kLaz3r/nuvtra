@@ -1,7 +1,8 @@
-import { and, desc, eq, inArray, not } from "drizzle-orm";
+import { desc, eq, inArray, not } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { follows, posts } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 interface QueryOptions {
   with: {
@@ -16,10 +17,14 @@ interface QueryOptions {
 
 export async function GET(request: Request) {
   try {
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const { searchParams } = new URL(request.url);
     const skipParam = searchParams.get("skip");
     const limitParam = searchParams.get("limit");
-    const userId = searchParams.get("userId");
+    const userId = currentUser.id;
 
     if (userId) {
       const followedUsers = await db

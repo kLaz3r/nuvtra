@@ -23,7 +23,7 @@ NUVTRA este o platformă modernă de social media construită cu tehnologii de u
 
 - **Autentificare**
 
-  - Înregistrare și autentificare securizată prin Clerk
+  - Înregistrare și autentificare securizată cu Better Auth (self-hosted)
   - Opțiuni de autentificare prin rețele sociale
   - Funcționalitate de resetare parolă
   - Verificare email
@@ -93,8 +93,8 @@ NUVTRA este o platformă modernă de social media construită cu tehnologii de u
 - **Rute API**: Next.js API Routes
 - **Bază de Date**: PostgreSQL
 - **ORM**: Drizzle
-- **Autentificare**: Clerk
-- **Stocare Fișiere**: UploadThing
+- **Autentificare**: Better Auth (self-hosted, fără serviciu extern)
+- **Stocare Fișiere**: Vercel Blob
 - **Caching**: React Query
 
 ## Configurare Dezvoltare
@@ -127,13 +127,9 @@ cp .env.example .env
 # Bază de Date
 POSTGRES_URL=postgresql://postgres:password@localhost:5432/nuvtra
 
-# Autentificare
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=cheia_clerk
-CLERK_SECRET_KEY=cheia_secretă_clerk
-
-# Încărcare Fișiere
-UPLOADTHING_SECRET=cheia_secretă_uploadthing
-UPLOADTHING_APP_ID=id_aplicație_uploadthing
+# Autentificare (Better Auth - self-hosted, nu necesită serviciu extern)
+BETTER_AUTH_SECRET=<generează cu: openssl rand -base64 32>
+BETTER_AUTH_URL=http://localhost:3000
 
 # Mediu
 NODE_ENV=development
@@ -222,7 +218,6 @@ pnpm db:studio
 #### Creare Utilizator
 
 ```http
-POST /api/users/create
 Content-Type: application/json
 
 {
@@ -342,9 +337,7 @@ Asigurați-vă că toate variabilele de mediu necesare sunt setate în mediul de
 
 ```env
 POSTGRES_URL=url_bază_date_producție
-NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=cheia_clerk_producție
-CLERK_SECRET_KEY=cheia_secretă_clerk_producție
-UPLOADTHING_SECRET=cheia_secretă_uploadthing_producție
-UPLOADTHING_APP_ID=id_aplicație_uploadthing_producție
+BETTER_AUTH_SECRET=secret_random_de_minim_32_caractere
+BETTER_AUTH_URL=https://aplicația-ta.vercel.app
 NODE_ENV=production
 ```

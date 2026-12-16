@@ -18,17 +18,12 @@ const config = {
       },
       {
         protocol: "https",
-        hostname: "img.clerk.com",
-      },
-      {
-        protocol: "https",
-        hostname: "utfs.io",
+        hostname: "*.public.blob.vercel-storage.com",
       },
     ],
   },
   // PWA configuration
   reactStrictMode: true,
-  swcMinify: true,
   // Ensure service worker can be properly registered
   headers: async () => {
     return [

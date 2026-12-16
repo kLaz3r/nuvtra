@@ -1,6 +1,5 @@
 "use client";
 
-import { useClerk, useUser } from "@clerk/nextjs";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -8,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Input } from "~/components/ui/input";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { signOut, useSession } from "~/lib/auth-client";
 import { cn } from "~/lib/utils";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -181,8 +181,8 @@ export function NavbarWrapper() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const pathname = usePathname();
-  const { user } = useUser();
-  const { signOut } = useClerk();
+  const { data: session } = useSession();
+  const user = session?.user;
   const router = useRouter();
 
   useEffect(() => {
@@ -211,11 +211,18 @@ export function NavbarWrapper() {
 
     void fetchNotifications();
   }, [user, isNotificationsOpen]);
-  const handleLogout = () => {
-    void signOut(() => router.push("/sign-in"));
+  const handleLogout = async () => {
+    await signOut();
+    router.push("/sign-in");
+    router.refresh();
   };
 
-  if (pathname === "/" || pathname === "/sign-in") return null;
+  if (
+    pathname === "/" ||
+    pathname === "/sign-in" ||
+    pathname === "/sign-up"
+  )
+    return null;
 
   return (
     <nav className="relative flex h-32 flex-col items-center justify-center gap-4 px-12 py-4 after:absolute after:bottom-0 after:left-0 after:h-[1px] after:w-full after:bg-gradient-to-r after:from-primary after:to-secondary md:h-20">
@@ -291,19 +298,20 @@ export function NavbarWrapper() {
               </PopoverPrimitive.Content>
             </PopoverPrimitive.Portal>
           </PopoverPrimitive.Root>
-          <button aria-label="logout" onClick={handleLogout}>
+          <button
+            aria-label="logout"
+            onClick={() => void handleLogout()}
+          >
             <LogoutIconSVG />
           </button>
           <Link href="/settings" className="relative h-10 w-10">
             <Avatar>
               <AvatarImage
-                src={user?.imageUrl ?? "/default-avatar.png"}
+                src={user?.avatar ?? user?.image ?? "/default-avatar.png"}
                 alt="Profile"
               />
               <AvatarFallback>
-                {user?.username?.[0]?.toUpperCase() ??
-                  user?.firstName?.[0]?.toUpperCase() ??
-                  "U"}
+                {(user?.username ?? user?.name)?.[0]?.toUpperCase() ?? "U"}
               </AvatarFallback>
             </Avatar>
           </Link>

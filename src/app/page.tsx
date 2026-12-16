@@ -1,15 +1,13 @@
-import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { getCurrentUser } from "~/server/session";
 
 export default async function HomePage() {
-  const { userId } = await auth();
+  const user = await getCurrentUser();
 
-  if (!userId) {
+  if (!user) {
     redirect("/sign-in");
   }
-  if (userId) {
-    redirect("/feed");
-  }
+  redirect("/feed");
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-background text-text">

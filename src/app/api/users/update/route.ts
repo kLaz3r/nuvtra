@@ -2,9 +2,9 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 type UserData = {
-  id: string;
   username: string;
   email: string;
   bio?: string | null;
@@ -14,27 +14,32 @@ type UserData = {
 
 export async function POST(request: Request) {
   try {
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const userData = (await request.json()) as UserData;
 
-    // Validate required fields
-    if (!userData.username || !userData.email || !userData.id) {
+    if (!userData.username || !userData.email) {
       return NextResponse.json(
-        { error: "Username, email and id are required" },
+        { error: "Username and email are required" },
         { status: 400 },
       );
     }
 
-    // Update existing user
     const updatedUser = await db
       .update(users)
       .set({
+        name: userData.username,
         username: userData.username,
         email: userData.email,
         bio: userData.bio ?? null,
         avatar: userData.avatar ?? null,
         location: userData.location ?? null,
+        updatedAt: new Date(),
       })
-      .where(eq(users.id, userData.id))
+      .where(eq(users.id, currentUser.id))
       .returning();
 
     if (updatedUser.length === 0) {
@@ -46,9 +51,7 @@ export async function POST(request: Request) {
       user: updatedUser[0],
     });
   } catch (error: unknown) {
-    // Check for unique constraint violations
     if ((error as { code?: string }).code === "23505") {
-      // PostgreSQL unique violation code
       return NextResponse.json(
         { error: "Username or email already exists" },
         { status: 409 },

@@ -1,8 +1,8 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useSession } from "~/lib/auth-client";
 import { cn } from "~/lib/utils";
 
 async function like(userId: string, postId: string) {
@@ -51,7 +51,8 @@ export default function InteractionButtons({
   likes,
 }: InteractionButtonsProps) {
   const router = useRouter();
-  const { user } = useUser();
+  const { data: session } = useSession();
+  const user = session?.user;
   const [liked, setLiked] = useState(false);
   const [likesNum, setLikesNum] = useState<number>(0);
 

@@ -1,5 +1,41 @@
-import { SignInButton, SignUpButton } from "@clerk/nextjs";
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import { signIn } from "~/lib/auth-client";
+
 const SignInPage = () => {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setIsLoading(true);
+    try {
+      const { error: signInError } = await signIn.email({
+        email,
+        password,
+      });
+      if (signInError) {
+        setError(signInError.message ?? "Email sau parolă incorectă.");
+        return;
+      }
+      router.push("/feed");
+      router.refresh();
+    } catch {
+      setError("A apărut o eroare. Încearcă din nou.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="relative flex min-h-screen flex-col items-center justify-center gap-8 overflow-clip px-12 text-text">
       <div className="absolute right-0 -z-10 h-[512px] w-[512px] translate-x-48 translate-y-64 cursor-none overflow-hidden opacity-20 md:h-[1024px] md:w-[1024px]">
@@ -19,18 +55,43 @@ const SignInPage = () => {
           Intră în contul tău sau creează unul nou pentru a începe.
         </p>
       </div>
-      <div className="flex gap-4">
-        <SignInButton forceRedirectUrl={"/feed"}>
-          <button className="rounded-md bg-primary px-8 py-4 text-xl font-semibold text-background hover:bg-primary/80 active:bg-primary/80">
-            Logare
-          </button>
-        </SignInButton>
-        <SignUpButton forceRedirectUrl={"/sign-up"}>
-          <button className="rounded-md bg-primary px-8 py-4 text-xl font-semibold text-background hover:bg-primary/80 active:bg-primary/80">
-            Cont Nou
-          </button>
-        </SignUpButton>
-      </div>
+      <form
+        onSubmit={(e) => void handleSubmit(e)}
+        className="flex w-full max-w-sm flex-col gap-4"
+      >
+        <Input
+          type="email"
+          placeholder="Email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className="border-primary bg-background"
+        />
+        <Input
+          type="password"
+          placeholder="Parolă"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="border-primary bg-background"
+        />
+        {error && <p className="text-sm text-error">{error}</p>}
+        <Button
+          type="submit"
+          disabled={isLoading}
+          className="rounded-md bg-primary px-8 py-4 text-xl font-semibold text-background hover:bg-primary/80 active:bg-primary/80"
+        >
+          {isLoading ? "Se încarcă..." : "Logare"}
+        </Button>
+      </form>
+      <p className="text-lg">
+        Nu ai cont?{" "}
+        <Link href="/sign-up" className="font-semibold text-primary hover:underline">
+          Creează unul nou
+        </Link>
+      </p>
     </div>
   );
 };

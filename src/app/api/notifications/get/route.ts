@@ -2,22 +2,18 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { notifications } from "~/server/db/schema";
+import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
   try {
-    // Get userId from request body
-    const { userId } = (await request.json()) as { userId: string };
-    if (!userId) {
-      return NextResponse.json(
-        { error: "User ID is required" },
-        { status: 400 },
-      );
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Query the database for unread notifications
     const unreadNotifications = await db.query.notifications.findMany({
       where: and(
-        eq(notifications.userId, userId),
+        eq(notifications.userId, currentUser.id),
         eq(notifications.isRead, false),
       ),
       columns: {
