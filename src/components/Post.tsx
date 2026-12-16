@@ -1,6 +1,7 @@
 import Image from "next/image";
 import InteractionButtons from "~/components/InteractionButtons.client";
 import { PostActions } from "~/components/PostActions";
+import { PostUtilityActions } from "~/components/PostUtilityActions";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 
 export type User = {
@@ -18,6 +19,9 @@ export type Post = {
   content: string;
   imageUrl: string | null;
   createdAt: Date;
+  saved?: boolean;
+  suggested?: boolean;
+  hashtags?: string[];
   author: User;
   comments: {
     id: string;
@@ -68,7 +72,12 @@ export const Post = ({ post }: { post: Post }) => {
           />
         </div>
       </div>
-      <p>{post.content}</p>
+      {post.suggested && (
+        <span className="rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">
+          Sugerat pentru tine
+        </span>
+      )}
+      <p className="whitespace-pre-wrap">{post.content}</p>
       {post.imageUrl && (
         <div className="relative h-96 w-full">
           <Image
@@ -82,6 +91,12 @@ export const Post = ({ post }: { post: Post }) => {
           />
         </div>
       )}
+      <div className="flex w-full items-center justify-between gap-2">
+        <PostUtilityActions
+          postId={post.id}
+          initialSaved={post.saved ?? false}
+        />
+      </div>
       <InteractionButtons
         likes={post.likes}
         postId={post.id}

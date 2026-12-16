@@ -263,3 +263,50 @@ test("notifications go to the correct recipient and can be marked read", async (
   await authorContext.close();
   await actorContext.close();
 });
+
+test("feed tabs, saved posts, trending topics and share actions work", async ({
+  browser,
+}) => {
+  const viewerContext = await browser.newContext({
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  const authorContext = await browser.newContext();
+  const viewerPage = await viewerContext.newPage();
+  const authorContextPage = await authorContext.newPage();
+
+  const author = await signUp(authorContext, "feedauthor");
+  await signUp(viewerContext, "feedviewer");
+  await authorContextPage.goto("/feed");
+
+  const topic = `e2etrend${Date.now()}`;
+  const content = `Feed feature post #${topic}`;
+  await createPostViaApi(authorContextPage, content);
+
+  const follow = await viewerPage.request.post(`${BASE_URL}/api/follow/create`, {
+    headers: { Origin: BASE_URL },
+    data: { followingId: author.id },
+  });
+  expect(follow.ok()).toBeTruthy();
+
+  await viewerPage.goto("/feed");
+  await expect(viewerPage.getByRole("button", { name: "Pentru tine" })).toBeVisible();
+  await expect(viewerPage.getByRole("button", { name: "Urmărești" })).toBeVisible();
+  await expect(viewerPage.getByText(`#${topic}`)).toBeVisible();
+
+  await viewerPage.getByRole("button", { name: "Urmărești" }).click();
+  await expect(viewerPage.getByText(content)).toBeVisible();
+
+  await viewerPage.getByRole("button", { name: "Pentru tine" }).click();
+  const postCard = viewerPage.locator("div.shadow-post", { hasText: content });
+  await expect(postCard.getByText("Sugerat pentru tine")).toBeVisible();
+  await postCard.getByRole("button", { name: "Salvează" }).click();
+  await expect(postCard.getByRole("button", { name: "Salvat" })).toBeVisible();
+  await postCard.getByRole("button", { name: "Distribuie" }).click();
+  await expect(postCard.getByRole("button", { name: "Copiat!" })).toBeVisible();
+
+  await viewerPage.goto("/saved");
+  await expect(viewerPage.getByText(content)).toBeVisible();
+
+  await viewerContext.close();
+  await authorContext.close();
+});

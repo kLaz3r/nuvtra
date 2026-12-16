@@ -98,6 +98,10 @@ export const posts = pgTable("post", {
     .default(sql`gen_random_uuid()`),
   content: text("content").notNull(),
   imageUrl: varchar("image_url", { length: 512 }),
+  hashtags: text("hashtags")
+    .array()
+    .default(sql`ARRAY[]::text[]`)
+    .notNull(),
   timestamp: timestamp("timestamp", { withTimezone: true })
     .default(sql`CURRENT_TIMESTAMP`)
     .notNull(),
@@ -157,6 +161,29 @@ export const likes = pgTable("like", {
   ),
   postIdIdx: index("nuvtra_like_post_id_idx").on(table.postId),
   userIdIdx: index("nuvtra_like_user_id_idx").on(table.userId),
+}));
+
+export const savedPosts = pgTable("saved_post", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  userId: varchar("user_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  postId: uuid("post_id")
+    .notNull()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  userPostUnique: uniqueIndex("nuvtra_saved_post_user_post_unique").on(
+    table.userId,
+    table.postId,
+  ),
+  userIdIdx: index("nuvtra_saved_post_user_id_idx").on(table.userId),
+  postIdIdx: index("nuvtra_saved_post_post_id_idx").on(table.postId),
 }));
 
 export const notificationTypeEnum = pgEnum("notification_type", [
@@ -233,6 +260,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   posts: many(posts),
   comments: many(comments),
   likes: many(likes),
+  savedPosts: many(savedPosts),
   receivedNotifications: many(notifications, {
     relationName: "userNotifications",
   }),
@@ -254,6 +282,7 @@ export const postsRelations = relations(posts, ({ one, many }) => ({
   }),
   comments: many(comments),
   likes: many(likes),
+  savedBy: many(savedPosts),
 }));
 
 export const commentsRelations = relations(comments, ({ one }) => ({
@@ -315,5 +344,16 @@ export const accountsRelations = relations(accounts, ({ one }) => ({
   user: one(users, {
     fields: [accounts.userId],
     references: [users.id],
+  }),
+}));
+
+export const savedPostsRelations = relations(savedPosts, ({ one }) => ({
+  user: one(users, {
+    fields: [savedPosts.userId],
+    references: [users.id],
+  }),
+  post: one(posts, {
+    fields: [savedPosts.postId],
+    references: [posts.id],
   }),
 }));

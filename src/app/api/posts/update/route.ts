@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { extractHashtags } from "~/lib/hashtags";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
@@ -43,6 +44,7 @@ export async function POST(request: Request) {
       .update(posts)
       .set({
         content,
+        hashtags: extractHashtags(content),
         ...(body.image !== undefined ? { imageUrl: body.image } : {}),
       })
       .where(and(eq(posts.id, body.postId), eq(posts.authorId, currentUser.id)))

@@ -63,7 +63,10 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 ## Features
 
 - **Email & password authentication** — sign up, sign in, sign out, persistent sessions (Better Auth + secure HTTP-only cookies).
-- **Feed** — cursor-based infinite scroll pagination (`(timestamp, id)` cursor) without loading every post into memory.
+- **Feed** — **Pentru tine** and **Urmărești** tabs; interest-ranked “For You” posts based on hashtags from liked, saved, and followed posts; cursor-based infinite scroll pagination (`(timestamp, id)` cursor) without loading every post into memory.
+- **Trending topics** — hashtag extraction on posts, `#hashtag` trending sidebar with counts, and hashtag search links.
+- **Saved posts** — save/unsave posts, `/saved` page with cursor-paginated saved posts, and navbar shortcut.
+- **Share** — native Web Share API when available, otherwise copy post link to clipboard with feedback.
 - **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -229,6 +232,7 @@ erDiagram
 ├── drizzle/
 │   ├── 0000_init.sql          # Complete schema (idempotent, fresh + upgrade)
 │   ├── 0001_db_hardening.sql  # Constraints and indexes
+│   ├── 0002_feed_features.sql # Hashtags column, saved_post table, backfill
 │   └── meta/                  # Drizzle migration metadata
 ├── docs/screenshots/          # README screenshots
 ├── e2e/app.spec.ts            # Playwright end-to-end tests
@@ -407,7 +411,10 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/posts/create` | Create a post (author from session) |
 | `POST` | `/api/posts/update` | Edit own post content (ownership enforced) |
 | `POST` | `/api/posts/delete` | Delete own post (cascades comments/likes/notifications) |
-| `GET` | `/api/posts/get` | Cursor-paginated feed: `?limit=10&cursor=...` → `{ posts, nextCursor }` |
+| `GET` | `/api/posts/get` | Cursor-paginated feed: `?tab=for-you\|following&limit=10&cursor=...` → `{ posts, nextCursor }` |
+| `GET` | `/api/posts/saved` | Cursor-paginated saved posts for current user |
+| `POST` | `/api/posts/save` · `/api/posts/unsave` | Save or unsave a post (unique per user/post) |
+| `GET` | `/api/posts/trending` | Top hashtags from the last 30 days with post counts |
 | `GET` | `/api/posts/get/[post-id]` | Post detail with author, likes, and first 20 comments + `commentsNextCursor` |
 | `POST` | `/api/comments/create` | Comment on a post (trimmed, 1–1000 chars) |
 | `POST` | `/api/comments/delete` | Delete own comment |
@@ -441,7 +448,8 @@ Testing is split into three layers:
 - **Uploads:** non-image files, empty files, and files over 4 MB are rejected; unauthenticated upload token requests return `401`; valid image uploads call the Blob upload flow.
 - **Notifications:** correct recipient receives `LIKE`, `COMMENT`, and `FOLLOW` notifications; duplicate notifications are suppressed; mark-all-read clears unread state.
 - **UI behavior (RTL):** `ImageUploadButton` rejects invalid files before upload; `InteractionButtons` updates optimistically and blocks duplicate in-flight clicks.
-- **Cursor/validation helpers:** unit tests for cursor encoding/decoding, limit clamping, and image validation.
+- **Cursor/validation helpers:** unit tests for cursor encoding/decoding, limit clamping, hashtag extraction, and image validation.
+- **Feed enhancements:** Following tab isolation, interest-based For You ranking/suggestion flag, saved-post save/unsave/list flow, trending hashtags, and feed E2E checks for tabs, save/share, and trending topics.
 
 ### Run locally
 

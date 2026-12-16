@@ -14,6 +14,9 @@ export type PostType = {
   imageUrl: string | null;
   timestamp?: string;
   createdAt?: string;
+  saved?: boolean;
+  suggested?: boolean;
+  hashtags?: string[];
   author?: {
     id: string;
     username: string;
@@ -47,7 +50,13 @@ type PostsResponse = {
   nextCursor: string | null;
 };
 
-export default function InfinitePosts() {
+export default function InfinitePosts({
+  tab,
+  saved = false,
+}: {
+  tab?: "for-you" | "following";
+  saved?: boolean;
+} = {}) {
   const [posts, setPosts] = useState<PostType[]>([]);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -65,7 +74,9 @@ export default function InfinitePosts() {
     try {
       const params = new URLSearchParams({ limit: String(limit) });
       if (cursor) params.set("cursor", cursor);
-      const res = await fetch(`/api/posts/get?${params.toString()}`);
+      if (tab && !saved) params.set("tab", tab);
+      const endpoint = saved ? "/api/posts/saved" : "/api/posts/get";
+      const res = await fetch(`${endpoint}?${params.toString()}`);
       if (!res.ok) throw new Error("Failed to fetch posts");
       const data = (await res.json()) as PostsResponse;
 
@@ -84,7 +95,7 @@ export default function InfinitePosts() {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, []);
+  }, [saved, tab]);
 
   useEffect(() => {
     void loadPosts();
@@ -117,6 +128,9 @@ export default function InfinitePosts() {
               content: post.content,
               imageUrl: post.imageUrl,
               createdAt: new Date(createdAt),
+              saved: post.saved ?? false,
+              suggested: post.suggested ?? false,
+              hashtags: post.hashtags ?? [],
               author: author
                 ? {
                     id: author.id,
@@ -156,7 +170,18 @@ export default function InfinitePosts() {
       })}
       {loading && <span className="loader"></span>}
       <div ref={loadMoreRef} className="h-1 w-full" />
-      {!hasMore && <p>Acestea au fost toate postarile.</p>}
+      {!loading && posts.length === 0 && (
+        <p>
+          {saved
+            ? "Nu ai postări salvate."
+            : tab === "following"
+              ? "Nu urmărești încă pe nimeni sau nu există postări."
+              : "Nu există postări de afișat."}
+        </p>
+      )}
+      {!hasMore && posts.length > 0 && (
+        <p>Acestea au fost toate postarile.</p>
+      )}
     </div>
   );
 }

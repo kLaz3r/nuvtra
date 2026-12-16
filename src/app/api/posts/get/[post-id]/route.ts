@@ -1,8 +1,8 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { encodeCursor } from "~/lib/cursor";
 import { db } from "~/server/db";
-import { comments, posts } from "~/server/db/schema";
+import { comments, posts, savedPosts } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
 
 const INITIAL_COMMENTS = 20;
@@ -63,8 +63,17 @@ export async function GET(request: Request, context: { params: Promise<{ "post-i
           })
         : null;
 
+    const saved = await db.query.savedPosts.findFirst({
+      where: and(
+        eq(savedPosts.userId, currentUser.id),
+        eq(savedPosts.postId, post.id),
+      ),
+    });
+
     return NextResponse.json({
       ...post,
+      saved: Boolean(saved),
+      suggested: false,
       comments: pageComments,
       commentsNextCursor,
     });

@@ -6,6 +6,10 @@ import { POST as createFollow } from "~/app/api/follow/create/route";
 import { POST as createLike } from "~/app/api/like/create/route";
 import { POST as markAllRead } from "~/app/api/notifications/mark-all-read/route";
 import { POST as deletePost } from "~/app/api/posts/delete/route";
+import { GET as getSavedPosts } from "~/app/api/posts/saved/route";
+import { POST as savePost } from "~/app/api/posts/save/route";
+import { GET as getTrending } from "~/app/api/posts/trending/route";
+import { POST as unsavePost } from "~/app/api/posts/unsave/route";
 import { POST as createPost } from "~/app/api/posts/create/route";
 import { GET as getPosts } from "~/app/api/posts/get/route";
 import { db } from "~/server/db";
@@ -332,5 +336,80 @@ describe("notification routes", () => {
       ),
     });
     expect(unreadLeft).toHaveLength(0);
+  });
+});
+
+describe("feed feature routes", () => {
+  it("supports following tab, interest-based ranking, saved posts and trending hashtags", async () => {
+    asUser(userB);
+    const createdRes = await createPost(
+      jsonRequest("/api/posts/create", {
+        bodyText: "Travel idea #Travel #food",
+        image: null,
+      }),
+    );
+    expect(createdRes.status).toBe(200);
+    const created = (await createdRes.json()) as {
+      post: { id: string; hashtags: string[] };
+    };
+    expect(created.post.hashtags).toEqual(["travel", "food"]);
+
+    asUser(userA);
+    await createFollow(
+      jsonRequest("/api/follow/create", { followingId: userB.id }),
+    );
+
+    const followingRes = await getPosts(
+      jsonRequest("/api/posts/get?tab=following&limit=10"),
+    );
+    const following = (await followingRes.json()) as {
+      posts: { id: string; authorId: string }[];
+    };
+    expect(following.posts.length).toBeGreaterThan(0);
+    expect(following.posts.every((p) => p.authorId === userB.id)).toBe(true);
+
+    const forYouRes = await getPosts(
+      jsonRequest("/api/posts/get?tab=for-you&limit=1"),
+    );
+    const forYou = (await forYouRes.json()) as {
+      posts: { id: string; suggested?: boolean }[];
+      nextCursor: string | null;
+    };
+    expect(forYou.posts[0]?.id).toBe(created.post.id);
+    expect(forYou.posts[0]?.suggested).toBe(true);
+    expect(forYou.nextCursor).toBeTruthy();
+
+    const saveRes = await savePost(
+      jsonRequest("/api/posts/save", { postId: created.post.id }),
+    );
+    expect(saveRes.status).toBe(200);
+    const savedRes = await getSavedPosts(
+      jsonRequest("/api/posts/saved?limit=10"),
+    );
+    const saved = (await savedRes.json()) as {
+      posts: { id: string; saved?: boolean }[];
+    };
+    expect(saved.posts).toHaveLength(1);
+    expect(saved.posts[0]).toMatchObject({
+      id: created.post.id,
+      saved: true,
+    });
+
+    const unsaveRes = await unsavePost(
+      jsonRequest("/api/posts/unsave", { postId: created.post.id }),
+    );
+    expect(unsaveRes.status).toBe(200);
+    const afterUnsaveRes = await getSavedPosts(
+      jsonRequest("/api/posts/saved?limit=10"),
+    );
+    expect(((await afterUnsaveRes.json()) as { posts: unknown[] }).posts).toHaveLength(0);
+
+    const trendingRes = await getTrending(
+      jsonRequest("/api/posts/trending?limit=8"),
+    );
+    const trending = (await trendingRes.json()) as {
+      topics: { tag: string; count: number }[];
+    };
+    expect(trending.topics.some((topic) => topic.tag === "travel")).toBe(true);
   });
 });

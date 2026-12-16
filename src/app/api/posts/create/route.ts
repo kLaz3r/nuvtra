@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { extractHashtags } from "~/lib/hashtags";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
         authorId: currentUser.id,
         content: postData.bodyText,
         imageUrl: postData.image ?? null,
+        hashtags: extractHashtags(postData.bodyText),
       })
       .returning();
 
