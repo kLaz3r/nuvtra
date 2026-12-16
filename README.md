@@ -483,9 +483,10 @@ Testing is split into three layers:
 
 | Layer | Tool | Location | Command |
 | --- | --- | --- | --- |
-| Unit tests | Vitest | `tests/unit/` | `pnpm test` |
-| Integration tests | Vitest + real PostgreSQL test schema | `tests/integration/` | `pnpm test` |
-| UI behavior tests | React Testing Library + Vitest (jsdom) | `tests/unit/*.test.tsx` | `pnpm test` |
+| Unit tests | Vitest | `tests/unit/` | `pnpm test:unit` |
+| Integration tests | Vitest + real PostgreSQL test schema | `tests/integration/` | `pnpm test:integration` |
+| UI behavior tests | React Testing Library + Vitest (jsdom) | `tests/unit/*.test.tsx` | `pnpm test:unit` |
+| All Vitest tests | Vitest | `tests/` | `pnpm test` |
 | End-to-end tests | Playwright (Chromium) | `e2e/` | `pnpm test:e2e` |
 
 ### What is covered
@@ -516,13 +517,17 @@ Integration tests talk to a PostgreSQL database using `POSTGRES_URL` and clean u
 #    BETTER_AUTH_URL, NEXT_PUBLIC_SITE_URL, BLOB_READ_WRITE_TOKEN
 pnpm db:migrate
 
-# 2. Unit + integration + UI tests
-pnpm test
+# 2. Unit + UI tests (no database required)
+pnpm test:unit
 
-# 3. Watch mode while developing
+# 3. Integration tests (uses POSTGRES_URL and cleans up its own rows)
+pnpm test:integration
+
+# 4. All Vitest tests / watch mode
+pnpm test
 pnpm test:watch
 
-# 4. End-to-end tests (needs a supported desktop OS for Chromium)
+# 5. End-to-end tests (needs a supported desktop OS for Chromium)
 pnpm test:e2e:install
 pnpm test:e2e
 
@@ -561,12 +566,17 @@ pnpm build          # production build verification
 - **Tokens:** Better Auth JSON responses are sanitized through `/api/auth/[...all]` to strip top-level `token` and `session.token`; session cookies remain `HttpOnly` and data export excludes accounts/sessions/password hashes.
 - **Uploads:** server validates file size, declared MIME type, and actual file signature before writing to Vercel Blob; client-side quick checks remain for UX only.
 
-### Continuous integration
+### Continuous integration & deployment gating
 
-`.github/workflows/ci.yml` runs two jobs on push/PR with a PostgreSQL 16 service container:
+`.github/workflows/ci.yml` runs five jobs on push/PR:
 
-1. **unit-and-integration:** `pnpm install --frozen-lockfile` → `pnpm db:migrate` → `pnpm lint` → `pnpm typecheck` → `pnpm test` → `pnpm build`
-2. **e2e:** installs Chromium with dependencies and runs `pnpm test:e2e`
+1. **unit** — frozen install, ESLint, TypeScript, `pnpm test:unit`
+2. **integration** — PostgreSQL 16 service, `pnpm db:migrate`, `pnpm test:integration`
+3. **e2e** — PostgreSQL 16 service, migrate, install Chromium with dependencies, `pnpm test:e2e`
+4. **build** — production `pnpm build` after unit + integration pass
+5. **deploy** — only on `main` pushes and `needs: [unit, integration, e2e, build]`; calls the Vercel deploy hook secret `VERCEL_DEPLOY_HOOK_URL`
+
+**Deployment blocking:** the Vercel project Ignore Build Step runs `node scripts/vercel-ignore-build.mjs`, which queries GitHub check-runs for the commit and ignores any deployment until `unit`, `integration`, `e2e`, and `build` all complete with `success`. The GitHub Actions `deploy` job only fires the deploy hook after all four required jobs pass, so failed critical tests never produce a production deployment.
 
 ### Manual smoke checklist (live deployment)
 
