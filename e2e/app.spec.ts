@@ -290,7 +290,7 @@ test("notifications go to the correct recipient and can be marked read", async (
 
   await authorPage.goto("/feed");
   await authorPage.reload();
-  await authorPage.getByRole("button", { name: "notifications" }).click();
+  await authorPage.getByRole("button", { name: "Notificări" }).click();
   await expect(authorPage.getByText("a apreciat postarea ta")).toBeVisible();
   await expect(authorPage.getByText("a comentat la postarea ta")).toBeVisible();
   await expect(authorPage.getByText("a început să te urmărească")).toBeVisible();

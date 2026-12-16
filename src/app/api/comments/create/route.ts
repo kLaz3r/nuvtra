@@ -27,9 +27,11 @@ export async function POST(request: Request) {
     });
     if (limited) return limited;
 
-    const body = (await request.json()) as CreateCommentRequest;
-    const postId = body.postId;
-    const content = body.content?.trim();
+    const body = (await request
+      .json()
+      .catch(() => null)) as CreateCommentRequest | null;
+    const postId = body?.postId;
+    const content = body?.content?.trim();
 
     if (!postId || !content) {
       return NextResponse.json(
