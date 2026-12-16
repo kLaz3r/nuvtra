@@ -271,10 +271,12 @@ erDiagram
 
 ### Prerequisites
 
-- Node.js 20+ (Vercel uses Node 22)
-- pnpm (the project's `packageManager` is pinned to pnpm 9.12.3)
+- **Node.js 20+** (`engines.node` is `>=20.0.0`; `.nvmrc` pins Node 22 to match the Vercel deployment)
+- **pnpm** — this is the only supported package manager. `packageManager` is pinned to pnpm 9.12.3 and the repository uses `pnpm-lock.yaml` (no npm lockfile).
 - PostgreSQL database (local Docker or Neon)
 - Vercel Blob store (public access) for image uploads
+
+Use Node 22 (recommended) or Node 20 LTS. Node 18 is not supported by the current toolchain.
 
 ### Install dependencies
 
@@ -406,11 +408,14 @@ There is currently **no automated test suite** (unit/E2E) in the repository. The
 
 ```bash
 pnpm typecheck      # TypeScript strict check (tsc --noEmit)
-pnpm lint           # ESLint via next lint
-pnpm check          # lint + typecheck
+pnpm lint           # ESLint CLI directly (eslint .)
+pnpm lint:fix       # ESLint with --fix
+pnpm check          # runs lint and typecheck as independent steps
 pnpm format:check   # Prettier check
 pnpm build          # production build verification
 ```
+
+`lint` and `typecheck` are separate scripts so each can run independently in CI; `check` simply runs both. Linting uses the ESLint CLI directly instead of `next lint`, which is deprecated in newer Next.js releases.
 
 ### Manual end-to-end smoke test
 
