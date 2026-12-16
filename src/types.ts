@@ -1,1 +1,6 @@
-export type NotificationType = "LIKE" | "COMMENT" | "FOLLOW" | "MENTION";
+export type NotificationType =
+  | "LIKE"
+  | "COMMENT"
+  | "FOLLOW"
+  | "MENTION"
+  | "MESSAGE";

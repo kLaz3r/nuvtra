@@ -293,6 +293,7 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "COMMENT",
   "FOLLOW",
   "MENTION",
+  "MESSAGE",
 ]);
 
 export const notifications = pgTable("notification", {

@@ -18,7 +18,7 @@ import { ThemeToggle } from "./theme-toggle";
 
 type Notification = {
   id: string;
-  type: "LIKE" | "COMMENT" | "FOLLOW" | "MENTION";
+  type: "LIKE" | "COMMENT" | "FOLLOW" | "MENTION" | "MESSAGE";
   message: string;
   isRead: boolean;
   timestamp: Date;
@@ -33,9 +33,11 @@ type Notification = {
 function NotificationItem({
   notification,
   onClose,
+  onOpenMessage,
 }: {
   notification: Notification;
   onClose: () => void;
+  onOpenMessage?: (userId: string) => void;
 }) {
   const router = useRouter();
 
@@ -49,6 +51,8 @@ function NotificationItem({
         return <UserIcon />;
       case "MENTION":
         return <span className="font-bold">@</span>;
+      case "MESSAGE":
+        return <MessageIconSVG />;
       default:
         return null;
     }
@@ -83,6 +87,14 @@ function NotificationItem({
             router.push(`/post/${notification.postId}`);
           } else {
             router.push(`/user/${notification.creator.id}`);
+          }
+          break;
+        case "MESSAGE":
+          if (onOpenMessage) {
+            onOpenMessage(notification.creator.id);
+          } else {
+            router.push(`/messages?userId=${notification.creator.id}`);
+            onClose();
           }
           break;
       }
@@ -194,12 +206,14 @@ function NotificationsPanel({
   isLoading,
   onMarkAllRead,
   onClose,
+  onOpenMessage,
   scrollClassName = "h-[min(60vh,400px)]",
 }: {
   notifications: Notification[];
   isLoading: boolean;
   onMarkAllRead: () => void;
   onClose: () => void;
+  onOpenMessage?: (userId: string) => void;
   scrollClassName?: string;
 }) {
   const hasUnread = notifications.some((n) => !n.isRead);
@@ -234,6 +248,7 @@ function NotificationsPanel({
                 key={notification.id}
                 notification={notification}
                 onClose={onClose}
+                onOpenMessage={onOpenMessage}
               />
             ))}
           </div>
@@ -246,6 +261,9 @@ function NotificationsPanel({
 export function NavbarWrapper() {
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isMessagesOpen, setIsMessagesOpen] = useState(false);
+  const [messageTargetUserId, setMessageTargetUserId] = useState<string | null>(
+    null,
+  );
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -319,6 +337,9 @@ export function NavbarWrapper() {
     return null;
 
   const hasUnread = notifications.some((n) => !n.isRead);
+  const hasUnreadMessages = notifications.some(
+    (n) => !n.isRead && n.type === "MESSAGE",
+  );
   const avatarUrl = user?.avatar ?? user?.image ?? "/default-avatar.png";
   const initial =
     getDisplayName(user?.name, user?.username)[0]?.toUpperCase() ?? "U";
@@ -363,11 +384,14 @@ export function NavbarWrapper() {
                 aria-expanded={isMessagesOpen}
                 onClick={() => setIsMessagesOpen((prev) => !prev)}
                 className={cn(
-                  "flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-95 [&_svg]:h-5 [&_svg]:w-5",
+                  "relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-95 [&_svg]:h-5 [&_svg]:w-5",
                   isMessagesOpen && "bg-primary/15",
                 )}
               >
                 <MessageIconSVG />
+                {hasUnreadMessages && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+                )}
               </button>
             </Tooltip>
             <NavIconLink href="/saved" label="Postări salvate">
@@ -417,6 +441,11 @@ export function NavbarWrapper() {
                   isLoading={isLoading}
                   onMarkAllRead={() => void handleMarkAllRead()}
                   onClose={() => setIsNotificationsOpen(false)}
+                  onOpenMessage={(userId) => {
+                    setIsNotificationsOpen(false);
+                    setMessageTargetUserId(userId);
+                    setIsMessagesOpen(true);
+                  }}
                 />
                 <PopoverPrimitive.Arrow className="fill-background" />
               </PopoverPrimitive.Content>
@@ -461,7 +490,11 @@ export function NavbarWrapper() {
           <MobileBottomLink href="/creator" label="Creator Studio">
             <CreatorIconSVG />
           </MobileBottomLink>
-          <MobileBottomLink href="/messages" label="Mesaje">
+          <MobileBottomLink
+            href="/messages"
+            label="Mesaje"
+            showDot={hasUnreadMessages}
+          >
             <MessageIconSVG />
           </MobileBottomLink>
           <MobileBottomLink href="/saved" label="Postări salvate">
@@ -494,7 +527,11 @@ export function NavbarWrapper() {
 
       <DirectMessagesPanel
         open={isMessagesOpen}
-        onClose={() => setIsMessagesOpen(false)}
+        openUserId={messageTargetUserId}
+        onClose={() => {
+          setIsMessagesOpen(false);
+          setMessageTargetUserId(null);
+        }}
       />
 
       {isMenuOpen && (
@@ -604,19 +641,24 @@ function NavIconLink({
 function MobileBottomLink({
   href,
   label,
+  showDot = false,
   children,
 }: {
   href: string;
   label: string;
+  showDot?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <Link
       href={href}
       aria-label={label}
-      className="flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-90 [&_svg]:h-6 [&_svg]:w-6"
+      className="relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-90 [&_svg]:h-6 [&_svg]:w-6"
     >
       {children}
+      {showDot && (
+        <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+      )}
     </Link>
   );
 }

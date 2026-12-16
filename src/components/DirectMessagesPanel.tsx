@@ -43,9 +43,11 @@ type Partner = {
 export function DirectMessagesPanel({
   open,
   onClose,
+  openUserId,
 }: {
   open: boolean;
   onClose: () => void;
+  openUserId?: string | null;
 }) {
   const { data: session } = useSession();
   const currentUserId = session?.user.id;
@@ -93,6 +95,12 @@ export function DirectMessagesPanel({
     },
     [],
   );
+
+  useEffect(() => {
+    if (!open || !openUserId) return;
+    setSelectedUserId(openUserId);
+    setShowList(false);
+  }, [open, openUserId]);
 
   useEffect(() => {
     if (!open) return;
