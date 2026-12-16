@@ -1,15 +1,40 @@
 import { createHash } from "node:crypto";
-import { sql } from "drizzle-orm";
+import { lt, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
+import { rateLimits } from "~/server/db/schema";
 
 export function getClientIp(request: Request): string {
+  // On Vercel, x-real-ip / x-vercel-forwarded-for are set by the platform.
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  const vercelForwarded = request.headers.get("x-vercel-forwarded-for")?.trim();
+  if (vercelForwarded) {
+    const last = vercelForwarded.split(",").pop()?.trim();
+    if (last) return last;
+  }
+  // x-forwarded-for may be client-supplied; trust the right-most (proxy-appended) hop.
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const last = forwarded.split(",").pop()?.trim();
+    if (last) return last;
   }
-  return request.headers.get("x-real-ip")?.trim() ?? "unknown";
+  return "unknown";
+}
+
+async function cleanupExpiredBuckets() {
+  try {
+    await db
+      .delete(rateLimits)
+      .where(
+        lt(
+          rateLimits.windowStart,
+          new Date(Date.now() - 24 * 60 * 60 * 1000),
+        ),
+      );
+  } catch (error) {
+    console.error("Rate limit cleanup failed:", error);
+  }
 }
 
 export async function enforceRateLimit({
@@ -46,6 +71,9 @@ export async function enforceRateLimit({
         END
       RETURNING "count"
     `);
+    if (Math.random() < 0.02) {
+      void cleanupExpiredBuckets();
+    }
     const count = Number(Array.from(rows)[0]?.count ?? 0);
     if (count > limit) {
       return NextResponse.json(

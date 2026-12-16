@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { blocks } from "~/server/db/schema";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
 export async function GET(request: Request) {
@@ -34,6 +35,14 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "blocks:update",
+      identifier: currentUser.id,
+      limit: 60,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
     const { userId, blocked = true } = (await request.json()) as {
       userId?: string;
       blocked?: boolean;

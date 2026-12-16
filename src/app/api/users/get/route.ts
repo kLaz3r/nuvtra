@@ -1,8 +1,10 @@
-import { eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
-import { users } from "~/server/db/schema";
+import { follows, users } from "~/server/db/schema";
+import { isBlockedBetween } from "~/server/blocks";
 import { getUserFromRequest } from "~/server/session";
+import { publicUserColumns, toPublicUser } from "~/server/users";
 
 export async function POST(request: Request) {
   try {
@@ -22,31 +24,46 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await db.query.users.findFirst({
-      where: eq(users.id, userId),
-      with: {
-        posts: true,
-        comments: true,
-        likes: true,
-        receivedNotifications: true,
-        createdNotifications: true,
-        followedBy: true,
-        following: true,
-      },
-    });
+    if (userId === currentUser.id) {
+      const [user, followerRows, followingRows] = await Promise.all([
+        db.query.users.findFirst({
+          where: and(eq(users.id, currentUser.id), isNull(users.deletedAt)),
+          columns: {
+            ...publicUserColumns,
+            nameChangedAt: true,
+            updatedAt: true,
+          },
+        }),
+        db
+          .select({ value: count() })
+          .from(follows)
+          .where(eq(follows.followingId, currentUser.id)),
+        db
+          .select({ value: count() })
+          .from(follows)
+          .where(eq(follows.followerId, currentUser.id)),
+      ]);
+      if (!user) {
+        return NextResponse.json({ error: "User not found" }, { status: 404 });
+      }
+      return NextResponse.json({
+        ...user,
+        followerCount: Number(followerRows[0]?.value ?? 0),
+        followingCount: Number(followingRows[0]?.value ?? 0),
+      });
+    }
 
+    if (await isBlockedBetween(currentUser.id, userId)) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+    const user = await db.query.users.findFirst({
+      where: and(eq(users.id, userId), isNull(users.deletedAt)),
+      columns: publicUserColumns,
+    });
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
-
-    const safeUser =
-      userId === currentUser.id
-        ? user
-        : {
-            ...user,
-            email: "",
-          };
-    return NextResponse.json(safeUser);
+    return NextResponse.json(toPublicUser(user));
   } catch (error) {
     console.error("Error fetching user:", error);
     return NextResponse.json(

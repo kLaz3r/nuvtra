@@ -78,6 +78,13 @@
       "when": 1797446775544,
       "tag": "0010_sturdy_marrow",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797510000000,
+      "tag": "0011_performance_security_indexes",
+      "breakpoints": true
     }
   ]
 }

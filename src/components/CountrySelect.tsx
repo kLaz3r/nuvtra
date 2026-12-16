@@ -4,16 +4,19 @@ import { COUNTRIES, resolveCountryCode } from "~/lib/countries";
 import { cn } from "~/lib/utils";
 
 export function CountrySelect({
+  id,
   value,
   onChange,
   className,
 }: {
+  id?: string;
   value: string;
   onChange: (value: string) => void;
   className?: string;
 }) {
   return (
     <select
+      id={id}
       aria-label="Țară"
       value={resolveCountryCode(value)}
       onChange={(event) => onChange(event.target.value)}

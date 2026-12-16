@@ -29,30 +29,38 @@ type InteractionButtonsProps = {
   postId: string;
   mediaQuery: string;
   commentsNum: number;
-  likes: {
+  likes?: {
     id: string;
     userId: string;
     postId: string;
   }[];
+  likesCount?: number;
+  likedByMe?: boolean;
 };
 
 export default function InteractionButtons({
   postId,
   mediaQuery,
   commentsNum,
-  likes,
+  likes = [],
+  likesCount,
+  likedByMe,
 }: InteractionButtonsProps) {
   const router = useRouter();
   const { data: session } = useSession();
   const user = session?.user;
-  const [liked, setLiked] = useState(false);
-  const [likesNum, setLikesNum] = useState<number>(0);
+  const [liked, setLiked] = useState<boolean>(
+    () => likedByMe ?? likes.some((item) => item.userId === user?.id),
+  );
+  const [likesNum, setLikesNum] = useState<number>(
+    () => likesCount ?? likes.length,
+  );
   const [isPending, setIsPending] = useState(false);
 
   useEffect(() => {
-    setLiked(likes.some((item) => item.userId === user?.id));
-    setLikesNum(likes.length);
-  }, [likes, user?.id]);
+    setLiked(likedByMe ?? likes.some((item) => item.userId === user?.id));
+    setLikesNum(likesCount ?? likes.length);
+  }, [likes, likesCount, likedByMe, user?.id]);
 
   const handleLikeToggle = async () => {
     if (!user || isPending) return;

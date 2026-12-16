@@ -1,16 +1,14 @@
 import { NextResponse } from "next/server";
 import { extractMentions } from "~/lib/mentions";
 import { createNotification } from "~/lib/notifications";
+import { commentCreateSchema, firstZodError } from "~/lib/validation";
 import { db } from "~/server/db";
 import { comments } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
+import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
-
-type CreateCommentRequest = {
-  postId: string;
-  content: string;
-};
+import { canViewAuthorContent } from "~/server/visibility";
 
 export async function POST(request: Request) {
   try {
@@ -27,24 +25,16 @@ export async function POST(request: Request) {
     });
     if (limited) return limited;
 
-    const body = (await request
-      .json()
-      .catch(() => null)) as CreateCommentRequest | null;
-    const postId = body?.postId;
-    const content = body?.content?.trim();
-
-    if (!postId || !content) {
+    const parsed = commentCreateSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Post ID and comment content are required" },
+        { error: firstZodError(parsed.error) },
         { status: 400 },
       );
     }
-    if (content.length > 1000) {
-      return NextResponse.json(
-        { error: "Comment must be 1000 characters or less" },
-        { status: 400 },
-      );
-    }
+    const { postId, content } = parsed.data;
 
     const post = await db.query.posts.findFirst({
       where: (posts, { and, eq, isNull }) =>
@@ -54,12 +44,13 @@ export async function POST(request: Request) {
           eq(posts.moderationStatus, "visible"),
           isNull(posts.deletedAt),
         ),
-      with: {
-        author: true,
-      },
+      columns: { id: true, authorId: true },
     });
 
-    if (!post) {
+    if (
+      !post ||
+      !(await canViewAuthorContent(currentUser.id, post.authorId))
+    ) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
@@ -75,10 +66,12 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    if (post.author.id !== userId) {
+    invalidateProfileCache();
+
+    if (post.authorId !== userId) {
       await createNotification({
         type: "COMMENT",
-        userId: post.author.id,
+        userId: post.authorId,
         createdById: userId,
         message: `${currentUser.name?.trim() || currentUser.username} a comentat la postarea ta`,
         postId: postId,
@@ -91,7 +84,7 @@ export async function POST(request: Request) {
       actorUsername: currentUser.name?.trim() || currentUser.username,
       postId,
       context: "într-un comentariu",
-      excludeIds: [post.author.id],
+      excludeIds: [post.authorId],
     });
 
     return NextResponse.json({

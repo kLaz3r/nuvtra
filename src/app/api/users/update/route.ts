@@ -4,19 +4,12 @@ import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
 import { isUniqueViolation } from "~/lib/db-errors";
 import { resolveCountryCode } from "~/lib/countries";
+import { firstZodError, userUpdateSchema } from "~/lib/validation";
+import { deleteManagedBlobs } from "~/server/blob-cleanup";
+import { invalidateProfileCache } from "~/server/profiles";
 import { getUserFromRequest } from "~/server/session";
 
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
-
-type UserData = {
-  name?: string;
-  username?: string;
-  email?: string;
-  bio?: string | null;
-  avatar?: string | null;
-  location?: string | null;
-  isPrivate?: boolean;
-};
 
 export async function POST(request: Request) {
   try {
@@ -25,7 +18,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const userData = (await request.json()) as UserData;
+    const parsed = userUpdateSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: firstZodError(parsed.error) },
+        { status: 400 },
+      );
+    }
+    const userData = parsed.data;
 
     const existing = await db.query.users.findFirst({
       where: eq(users.id, currentUser.id),
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
         username: true,
         email: true,
         nameChangedAt: true,
+        avatar: true,
       },
     });
     if (!existing) {
@@ -64,21 +65,10 @@ export async function POST(request: Request) {
     const updates: Partial<typeof users.$inferInsert> = {
       updatedAt: new Date(),
     };
+    let oldAvatarToDelete: string | null = null;
 
     if (userData.name !== undefined) {
-      const displayName = userData.name.trim();
-      if (!displayName) {
-        return NextResponse.json(
-          { error: "Numele afișat nu poate fi gol." },
-          { status: 400 },
-        );
-      }
-      if (displayName.length > 80) {
-        return NextResponse.json(
-          { error: "Numele afișat poate avea maximum 80 de caractere." },
-          { status: 400 },
-        );
-      }
+      const displayName = userData.name;
       if (displayName !== existing.name) {
         const now = Date.now();
         if (
@@ -107,7 +97,11 @@ export async function POST(request: Request) {
       updates.bio = bio.length > 0 ? bio : null;
     }
     if (userData.avatar !== undefined) {
-      updates.avatar = userData.avatar ? userData.avatar : null;
+      const nextAvatar = userData.avatar ? userData.avatar : null;
+      if (existing.avatar && existing.avatar !== nextAvatar) {
+        oldAvatarToDelete = existing.avatar;
+      }
+      updates.avatar = nextAvatar;
     }
     if (userData.location !== undefined) {
       updates.location = userData.location
@@ -115,7 +109,7 @@ export async function POST(request: Request) {
         : null;
     }
     if (userData.isPrivate !== undefined) {
-      updates.isPrivate = Boolean(userData.isPrivate);
+      updates.isPrivate = userData.isPrivate;
     }
 
     const updatedUser = await db
@@ -127,6 +121,11 @@ export async function POST(request: Request) {
     if (updatedUser.length === 0) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
+
+    if (oldAvatarToDelete) {
+      await deleteManagedBlobs([oldAvatarToDelete]);
+    }
+    invalidateProfileCache();
 
     return NextResponse.json({
       message: "User updated successfully",

@@ -1,15 +1,10 @@
 import { NextResponse } from "next/server";
 import { isUniqueViolation } from "~/lib/db-errors";
+import { firstZodError, reportSchema } from "~/lib/validation";
 import { db } from "~/server/db";
 import { reports } from "~/server/db/schema";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
-
-type ReportBody = {
-  targetType?: "POST" | "COMMENT" | "USER";
-  targetId?: string;
-  reason?: string;
-  details?: string;
-};
 
 export async function POST(request: Request) {
   try {
@@ -17,38 +12,31 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const body = (await request.json()) as ReportBody;
-    const targetType = body.targetType;
-    const targetId = body.targetId?.trim();
-    const reason = body.reason?.trim();
-    const trimmedDetails = body.details?.trim() ?? "";
-    const details = trimmedDetails === "" ? null : trimmedDetails;
-    if (
-      !targetId ||
-      !reason ||
-      !targetType ||
-      !["POST", "COMMENT", "USER"].includes(targetType)
-    ) {
+    const limited = await enforceRateLimit({
+      request,
+      scope: "reports:create",
+      identifier: currentUser.id,
+      limit: 10,
+      windowSeconds: 3600,
+    });
+    if (limited) return limited;
+
+    const parsed = reportSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Valid target and reason are required" },
+        { error: firstZodError(parsed.error) },
         { status: 400 },
       );
     }
-    if (reason.length > 100) {
-      return NextResponse.json(
-        { error: "Reason must be 100 characters or less" },
-        { status: 400 },
-      );
-    }
-    if (details && details.length > 1000) {
-      return NextResponse.json(
-        { error: "Details must be 1000 characters or less" },
-        { status: 400 },
-      );
-    }
+    const { targetType, targetId, reason } = parsed.data;
+    const details = parsed.data.details ? parsed.data.details : null;
+
     if (targetType === "POST") {
       const post = await db.query.posts.findFirst({
         where: (posts, { eq }) => eq(posts.id, targetId),
+        columns: { id: true },
       });
       if (!post) {
         return NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -56,6 +44,7 @@ export async function POST(request: Request) {
     } else if (targetType === "COMMENT") {
       const comment = await db.query.comments.findFirst({
         where: (comments, { eq }) => eq(comments.id, targetId),
+        columns: { id: true },
       });
       if (!comment) {
         return NextResponse.json(
@@ -66,6 +55,7 @@ export async function POST(request: Request) {
     } else {
       const user = await db.query.users.findFirst({
         where: (users, { eq }) => eq(users.id, targetId),
+        columns: { id: true },
       });
       if (!user) {
         return NextResponse.json({ error: "User not found" }, { status: 404 });

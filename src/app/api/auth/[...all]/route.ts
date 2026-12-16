@@ -72,14 +72,23 @@ export async function POST(request: Request): Promise<Response> {
       // Let Better Auth handle malformed JSON.
     }
     const isSignIn = path.endsWith("/sign-in/email");
+    const scope = isSignIn ? "auth:sign-in" : "auth:sign-up";
     const limited = await enforceRateLimit({
       request,
-      scope: isSignIn ? "auth:sign-in" : "auth:sign-up",
+      scope,
       identifier: email ?? `${url.pathname}`,
       limit: isSignIn ? 20 : 10,
       windowSeconds: isSignIn ? 900 : 3600,
     });
     if (limited) return limited;
+    // IP-only bucket prevents bypassing the per-handle limit by rotating handles.
+    const ipLimited = await enforceRateLimit({
+      request,
+      scope: `${scope}:ip`,
+      limit: isSignIn ? 60 : 20,
+      windowSeconds: isSignIn ? 900 : 3600,
+    });
+    if (ipLimited) return ipLimited;
   }
   return sanitizeAuthResponse(await handlers.POST(request));
 }

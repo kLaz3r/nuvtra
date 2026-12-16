@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { CountryLabel } from "~/components/CountryLabel";
 import { IconButton } from "~/components/ui/icon-button";
@@ -36,6 +36,8 @@ export function ProfileFollowLists({
   );
   const [remoteFollowers, setRemoteFollowers] = useState<FollowUser[]>([]);
   const [remoteFollowing, setRemoteFollowing] = useState<FollowUser[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -53,35 +55,61 @@ export function ProfileFollowLists({
     };
   }, [openList]);
 
+  const fetchPage = useCallback(
+    async (listType: "followers" | "following", cursor?: string | null) => {
+      if (!userId) return;
+      setIsLoading(true);
+      setLoadError(null);
+      try {
+        const params = new URLSearchParams({ userId, type: listType });
+        if (cursor) params.set("cursor", cursor);
+        const response = await fetch(`/api/users/follows?${params.toString()}`);
+        if (!response.ok) throw new Error("Failed to load list");
+        const data = (await response.json()) as {
+          users: FollowUser[];
+          nextCursor: string | null;
+        };
+        const append = Boolean(cursor);
+        if (listType === "followers") {
+          setRemoteFollowers((prev) => {
+            if (!append) return data.users;
+            const existing = new Set(prev.map((person) => person.id));
+            return [
+              ...prev,
+              ...data.users.filter((person) => !existing.has(person.id)),
+            ];
+          });
+        } else {
+          setRemoteFollowing((prev) => {
+            if (!append) return data.users;
+            const existing = new Set(prev.map((person) => person.id));
+            return [
+              ...prev,
+              ...data.users.filter((person) => !existing.has(person.id)),
+            ];
+          });
+        }
+        setNextCursor(data.nextCursor);
+        setHasLoaded(true);
+      } catch {
+        setLoadError("Nu am putut încărca lista.");
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [userId],
+  );
+
   useEffect(() => {
     if (!openList) return;
     const provided = openList === "followers" ? followers : following;
     if (provided || !userId) return;
-    let cancelled = false;
-    setIsLoading(true);
-    setLoadError(null);
-    void (async () => {
-      try {
-        const params = new URLSearchParams({ userId, type: openList });
-        const response = await fetch(`/api/users/follows?${params.toString()}`);
-        if (!response.ok) throw new Error("Failed to load list");
-        const data = (await response.json()) as { users: FollowUser[] };
-        if (cancelled) return;
-        if (openList === "followers") {
-          setRemoteFollowers(data.users);
-        } else {
-          setRemoteFollowing(data.users);
-        }
-      } catch {
-        if (!cancelled) setLoadError("Nu am putut încărca lista.");
-      } finally {
-        if (!cancelled) setIsLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [openList, followers, following, userId]);
+    setRemoteFollowers([]);
+    setRemoteFollowing([]);
+    setNextCursor(null);
+    setHasLoaded(false);
+    void fetchPage(openList);
+  }, [openList, followers, following, userId, fetchPage]);
 
   const isFollowers = openList === "followers";
   const list = isFollowers
@@ -141,12 +169,14 @@ export function ProfileFollowLists({
             </div>
 
             <div className="flex flex-col gap-1 overflow-y-auto p-2">
-              {isLoading ? (
+              {isLoading && !hasLoaded ? (
                 <div className="flex justify-center p-4">
                   <span className="loader"></span>
                 </div>
               ) : loadError ? (
-                <p className="p-4 text-center text-sm text-error">{loadError}</p>
+                <p role="alert" className="p-4 text-center text-sm text-error">
+                  {loadError}
+                </p>
               ) : !canViewContent ? (
                 <p className="p-4 text-center text-sm text-text-muted">
                   Acest cont este privat.
@@ -158,38 +188,51 @@ export function ProfileFollowLists({
                     : "Acest utilizator nu urmărește pe nimeni."}
                 </p>
               ) : (
-                list.map((person) => (
-                  <Link
-                    key={person.id}
-                    href={`/user/${person.id}`}
-                    onClick={() => setOpenList(null)}
-                    className="flex items-center gap-3 rounded-md p-2 transition-colors hover:bg-primary/10"
-                  >
-                    <Avatar>
-                      <AvatarImage
-                        src={person.avatar ?? "/default-avatar.png"}
-                        alt={getDisplayName(person.name, person.username)}
-                      />
-                      <AvatarFallback>
-                        {getDisplayName(person.name, person.username)[0] ?? "U"}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">
-                        {getDisplayName(person.name, person.username)}
-                      </p>
-                      <p className="flex items-center gap-1.5 truncate text-xs text-text-muted">
-                        <span>@{person.username}</span>
-                        {person.location && (
-                          <CountryLabel
-                            location={person.location}
-                            showName={false}
-                          />
-                        )}
-                      </p>
-                    </div>
-                  </Link>
-                ))
+                <>
+                  {list.map((person) => (
+                    <Link
+                      key={person.id}
+                      href={`/user/${person.id}`}
+                      onClick={() => setOpenList(null)}
+                      className="flex items-center gap-3 rounded-md p-2 transition-colors hover:bg-primary/10"
+                    >
+                      <Avatar>
+                        <AvatarImage
+                          src={person.avatar ?? "/default-avatar.png"}
+                          alt={getDisplayName(person.name, person.username)}
+                        />
+                        <AvatarFallback>
+                          {getDisplayName(person.name, person.username)[0] ??
+                            "U"}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">
+                          {getDisplayName(person.name, person.username)}
+                        </p>
+                        <p className="flex items-center gap-1.5 truncate text-xs text-text-muted">
+                          <span>@{person.username}</span>
+                          {person.location && (
+                            <CountryLabel
+                              location={person.location}
+                              showName={false}
+                            />
+                          )}
+                        </p>
+                      </div>
+                    </Link>
+                  ))}
+                  {!followers && !following && nextCursor && (
+                    <button
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => void fetchPage(openList, nextCursor)}
+                      className="mx-auto mt-2 rounded-md border border-primary/60 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
+                    >
+                      {isLoading ? "Se încarcă..." : "Încarcă mai mult"}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

@@ -2,8 +2,9 @@ import { and, desc, eq, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
-import { comments } from "~/server/db/schema";
+import { comments, posts } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
+import { canViewAuthorContent } from "~/server/visibility";
 
 type CommentCursor = { timestamp?: unknown; id?: unknown };
 
@@ -22,6 +23,18 @@ export async function GET(request: Request) {
         { status: 400 },
       );
     }
+
+    const post = await db.query.posts.findFirst({
+      where: and(eq(posts.id, postId), eq(posts.status, "published")),
+      columns: { id: true, authorId: true },
+    });
+    if (
+      !post ||
+      !(await canViewAuthorContent(currentUser.id, post.authorId))
+    ) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
     const limit = parseLimit(searchParams.get("limit"), 20, 50);
     const cursor = decodeCursor<CommentCursor>(searchParams.get("cursor"));
 

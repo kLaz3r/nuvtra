@@ -34,6 +34,11 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
   },
+  // Rate limiting for auth is handled in the route handler with a shared,
+  // database-backed limiter (per-handle and per-IP buckets).
+  rateLimit: {
+    enabled: false,
+  },
   user: {
     additionalFields: {
       username: {

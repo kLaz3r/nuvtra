@@ -1,8 +1,12 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { follows, users } from "~/server/db/schema";
+import { isBlockedBetween } from "~/server/blocks";
 import { getUserFromRequest } from "~/server/session";
+
+type FollowCursor = { timestamp?: unknown; id?: unknown };
 
 export async function GET(request: Request) {
   try {
@@ -16,6 +20,8 @@ export async function GET(request: Request) {
     if (type !== "followers" && type !== "following") {
       return NextResponse.json({ error: "Invalid list type" }, { status: 400 });
     }
+    const limit = parseLimit(searchParams.get("limit"), 50, 100);
+    const cursor = decodeCursor<FollowCursor>(searchParams.get("cursor"));
 
     const target = await db.query.users.findFirst({
       where: and(eq(users.id, userId), isNull(users.deletedAt)),
@@ -25,6 +31,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
+    if (
+      target.id !== currentUser.id &&
+      (await isBlockedBetween(currentUser.id, target.id))
+    ) {
+      return NextResponse.json({ users: [], nextCursor: null });
+    }
     if (target.isPrivate && target.id !== currentUser.id) {
       const isFollowing = await db.query.follows.findFirst({
         where: and(
@@ -34,11 +46,43 @@ export async function GET(request: Request) {
         columns: { id: true },
       });
       if (!isFollowing) {
-        return NextResponse.json({ users: [] });
+        return NextResponse.json({ users: [], nextCursor: null });
+      }
+    }
+
+    let cursorDate: Date | null = null;
+    if (cursor) {
+      if (
+        typeof cursor.timestamp !== "string" ||
+        typeof cursor.id !== "string"
+      ) {
+        return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+      }
+      cursorDate = new Date(cursor.timestamp);
+      if (Number.isNaN(cursorDate.getTime())) {
+        return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
       }
     }
 
     const isFollowers = type === "followers";
+    const conditions = [
+      isFollowers
+        ? eq(follows.followingId, userId)
+        : eq(follows.followerId, userId),
+      isNull(users.deletedAt),
+    ];
+    if (cursor && cursorDate && typeof cursor.id === "string") {
+      conditions.push(
+        or(
+          lt(follows.timestamp, cursorDate),
+          and(
+            eq(follows.timestamp, cursorDate),
+            lt(follows.id, cursor.id),
+          ),
+        )!,
+      );
+    }
+
     const rows = await db
       .select({
         id: users.id,
@@ -46,6 +90,8 @@ export async function GET(request: Request) {
         username: users.username,
         avatar: users.avatar,
         location: users.location,
+        followId: follows.id,
+        followTimestamp: follows.timestamp,
       })
       .from(follows)
       .innerJoin(
@@ -54,17 +100,25 @@ export async function GET(request: Request) {
           ? eq(follows.followerId, users.id)
           : eq(follows.followingId, users.id),
       )
-      .where(
-        and(
-          isFollowers
-            ? eq(follows.followingId, userId)
-            : eq(follows.followerId, userId),
-          isNull(users.deletedAt),
-        ),
-      )
-      .orderBy(desc(follows.timestamp));
+      .where(and(...conditions))
+      .orderBy(desc(follows.timestamp), desc(follows.id))
+      .limit(limit + 1);
 
-    return NextResponse.json({ users: rows });
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const last = page[page.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeCursor({
+            timestamp: last.followTimestamp.toISOString(),
+            id: last.followId,
+          })
+        : null;
+
+    return NextResponse.json({
+      users: page.map(({ followId: _followId, followTimestamp: _ts, ...user }) => user),
+      nextCursor,
+    });
   } catch (error) {
     console.error("Error fetching follow list:", error);
     return NextResponse.json(

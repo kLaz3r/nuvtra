@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { stories } from "~/server/db/schema";
+import { deleteManagedBlobs } from "~/server/blob-cleanup";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
         { status: 404 },
       );
     }
+    await deleteManagedBlobs(deleted.map((story) => story.imageUrl));
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting story:", error);

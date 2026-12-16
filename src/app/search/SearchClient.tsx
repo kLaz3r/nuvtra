@@ -24,7 +24,7 @@ type RawPost = {
     id: string;
     name?: string | null;
     username: string;
-    email: string;
+    email?: string;
     bio: string | null;
     location: string | null;
     avatar: string | null;
@@ -45,7 +45,9 @@ type RawPost = {
     };
   }[];
   commentsCount?: number;
-  likes: { id: string; userId: string; postId: string }[];
+  likes?: { id: string; userId: string; postId: string }[];
+  likesCount?: number;
+  likedByMe?: boolean;
 };
 
 type PostsResponse = { posts: RawPost[]; nextCursor: string | null };
@@ -60,6 +62,7 @@ function mapPost(raw: RawPost): Post {
     createdAt: new Date(raw.timestamp),
     author: {
       ...raw.author,
+      email: raw.author.email ?? "",
       createdAt: raw.author.createdAt,
     },
     commentsCount: raw.commentsCount ?? (raw.comments ?? []).length,
@@ -77,7 +80,9 @@ function mapPost(raw: RawPost): Post {
         location: comment.author.location,
       },
     })),
-    likes: raw.likes,
+    likes: raw.likes ?? [],
+    likesCount: raw.likesCount ?? raw.likes?.length ?? 0,
+    likedByMe: raw.likedByMe ?? false,
   };
 }
 
@@ -206,6 +211,7 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
       <div className="relative mx-auto w-full max-w-xl">
         <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary" />
         <Input
+          aria-label="Caută utilizatori sau postări"
           placeholder="Caută utilizatori sau postări..."
           className="relative m-[1px] w-[calc(100%-2px)] bg-background"
           value={query}

@@ -67,8 +67,11 @@ const SignUpPage = () => {
         className="mt-6 flex w-full max-w-2xl flex-col items-center justify-center gap-4"
       >
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Handle</h1>
+          <label htmlFor="signup-handle" className="text-2xl font-semibold">
+            Handle
+          </label>
           <StyledInput
+            id="signup-handle"
             placeholder="handle"
             className="w-full"
             value={formData.username}
@@ -76,16 +79,20 @@ const SignUpPage = () => {
             required
             pattern="[A-Za-z0-9_.]{3,50}"
             title="3-50 caractere: litere, cifre, underscore sau punct"
+            ariaDescribedBy="signup-handle-help"
           />
-          <p className="text-sm text-text-muted">
+          <p id="signup-handle-help" className="text-sm text-text-muted">
             Unic și permanent. Te vei conecta cu acest handle. Litere, cifre,
             underscore sau punct.
           </p>
         </div>
 
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Nume afișat</h1>
+          <label htmlFor="signup-name" className="text-2xl font-semibold">
+            Nume afișat
+          </label>
           <StyledInput
+            id="signup-name"
             placeholder="Numele tău"
             className="w-full"
             value={formData.name}
@@ -95,9 +102,13 @@ const SignUpPage = () => {
         </div>
 
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Parolă</h1>
+          <label htmlFor="signup-password" className="text-2xl font-semibold">
+            Parolă
+          </label>
           <StyledInput
+            id="signup-password"
             type="password"
+            minLength={8}
             placeholder="Minim 8 caractere"
             className="w-full"
             value={formData.password}
@@ -107,8 +118,11 @@ const SignUpPage = () => {
         </div>
 
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Țară</h1>
+          <label htmlFor="signup-country" className="text-2xl font-semibold">
+            Țară
+          </label>
           <CountrySelect
+            id="signup-country"
             value={formData.location}
             onChange={(location) =>
               setFormData((prev) => ({ ...prev, location }))
@@ -118,15 +132,23 @@ const SignUpPage = () => {
         </div>
 
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Bio</h1>
+          <label htmlFor="signup-bio" className="text-2xl font-semibold">
+            Bio
+          </label>
           <Textarea
+            id="signup-bio"
+            maxLength={500}
             className="min-h-32 w-full border border-solid border-primary/40 bg-background"
             value={formData.bio}
             onChange={handleChange("bio")}
           />
         </div>
 
-        {error && <p className="text-sm text-error">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
 
         <div className="mt-2 flex w-full items-center justify-end">
           <IconButton
@@ -151,6 +173,7 @@ const SignUpPage = () => {
 };
 
 const StyledInput = ({
+  id,
   placeholder,
   className,
   value,
@@ -159,7 +182,10 @@ const StyledInput = ({
   required = false,
   pattern,
   title,
+  minLength,
+  ariaDescribedBy,
 }: {
+  id?: string;
   placeholder: string;
   className: string;
   value?: string;
@@ -168,14 +194,19 @@ const StyledInput = ({
   required?: boolean;
   pattern?: string;
   title?: string;
+  minLength?: number;
+  ariaDescribedBy?: string;
 }) => {
   return (
     <Input
+      id={id}
       type={type}
       required={required}
       placeholder={placeholder}
       pattern={pattern}
       title={title}
+      minLength={minLength}
+      aria-describedby={ariaDescribedBy}
       className={`border border-primary/40 bg-background ${className}`}
       value={value}
       onChange={onChange}

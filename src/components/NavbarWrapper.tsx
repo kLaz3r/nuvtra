@@ -12,6 +12,7 @@ import { IconButton } from "~/components/ui/icon-button";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Tooltip } from "~/components/ui/tooltip";
 import { signOut, useSession } from "~/lib/auth-client";
+import { startVisibilityAwarePolling } from "~/lib/polling";
 import { playMessageSound, unlockNotificationSound } from "~/lib/sound";
 import { getDisplayName } from "~/lib/user";
 import { cn } from "~/lib/utils";
@@ -328,46 +329,33 @@ export function NavbarWrapper() {
     [],
   );
 
-  useEffect(() => {
-    const fetchNotifications = async () => {
-      if (!user) return;
-      try {
-        const response = await fetch("/api/notifications/get", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: user.id }),
-        });
-        if (!response.ok) throw new Error("Failed to fetch notifications");
-        const data = (await response.json()) as Notification[];
-        updateNotifications(data);
-      } catch {
-        setNotifications([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    void fetchNotifications();
-  }, [user, isNotificationsOpen, isMenuOpen, updateNotifications]);
+  const userId = user?.id;
+  const fetchNotifications = useCallback(async () => {
+    if (!userId) return;
+    try {
+      const response = await fetch("/api/notifications/get", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId }),
+      });
+      if (!response.ok) throw new Error("Failed to fetch notifications");
+      const data = (await response.json()) as Notification[];
+      updateNotifications(data);
+    } catch {
+      // Keep the last known notifications on transient errors.
+    } finally {
+      setIsLoading(false);
+    }
+  }, [userId, updateNotifications]);
 
   useEffect(() => {
-    if (!user) return;
-    const source = new EventSource("/api/notifications/stream");
-    const onNotifications = (event: Event) => {
-      try {
-        const data = JSON.parse(
-          (event as MessageEvent<string>).data,
-        ) as Notification[];
-        updateNotifications(data);
-      } catch {
-        // Ignore malformed stream events.
-      }
-    };
-    source.addEventListener("notifications", onNotifications);
-    return () => {
-      source.removeEventListener("notifications", onNotifications);
-      source.close();
-    };
-  }, [user, updateNotifications]);
+    void fetchNotifications();
+  }, [fetchNotifications, isNotificationsOpen, isMenuOpen]);
+
+  useEffect(() => {
+    if (!userId) return;
+    return startVisibilityAwarePolling(fetchNotifications, 20000);
+  }, [userId, fetchNotifications]);
 
   const handleMarkAllRead = async () => {
     try {

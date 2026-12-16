@@ -154,9 +154,12 @@ describe("upload validation", () => {
     expect(fakeRes.status).toBe(400);
     expect(putMock).not.toHaveBeenCalled();
 
-    const pngBytes = Uint8Array.from([
-      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01,
-    ]);
+    const pngBytes = Uint8Array.from(
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64",
+      ),
+    );
     putMock.mockResolvedValue({
       url: "https://example.public.blob.vercel-storage.com/valid.png",
     });

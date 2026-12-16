@@ -5,7 +5,6 @@ import { Download, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/dist/client/components/navigation";
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { type User } from "~/components/Post";
 import { CountryLabel } from "~/components/CountryLabel";
 import { CountrySelect } from "~/components/CountrySelect";
 import { ProfileFollowLists } from "~/components/ProfileFollowLists";
@@ -77,11 +76,11 @@ const SettingsPage = () => {
           avatar: string | null;
           isPrivate?: boolean;
           nameChangedAt?: string | null;
-          followedBy: User[];
-          following: User[];
+          followerCount?: number;
+          followingCount?: number;
         };
-        setFollowers(userData.followedBy.length);
-        setFollowing(userData.following.length);
+        setFollowers(userData.followerCount ?? 0);
+        setFollowing(userData.followingCount ?? 0);
         setFormData({
           id: userId,
           name: userData.name ?? userData.username ?? "",
@@ -251,14 +250,21 @@ const SettingsPage = () => {
           />
         </div>
       </div>
-      {error && <p className="text-sm text-error">{error}</p>}
+      {error && (
+        <p role="alert" className="text-sm text-error">
+          {error}
+        </p>
+      )}
       <form
         onSubmit={handleSubmit}
         className="flex w-full max-w-2xl flex-col items-center justify-center gap-2"
       >
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Handle</h1>
+          <label htmlFor="settings-handle" className="text-2xl font-semibold">
+            Handle
+          </label>
           <StyledInput
+            id="settings-handle"
             placeholder="handle"
             className="w-full"
             value={formData.username}
@@ -271,8 +277,11 @@ const SettingsPage = () => {
         </div>
 
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Nume afișat</h1>
+          <label htmlFor="settings-name" className="text-2xl font-semibold">
+            Nume afișat
+          </label>
           <StyledInput
+            id="settings-name"
             placeholder="Nume afișat"
             className="w-full"
             value={formData.name}
@@ -288,8 +297,11 @@ const SettingsPage = () => {
         </div>
 
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Țară</h1>
+          <label htmlFor="settings-country" className="text-2xl font-semibold">
+            Țară
+          </label>
           <CountrySelect
+            id="settings-country"
             value={formData.location}
             onChange={(location) =>
               setFormData((prev) => ({ ...prev, location }))
@@ -298,12 +310,20 @@ const SettingsPage = () => {
           />
         </div>
         <div className="flex w-full flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Bio</h1>
+          <label htmlFor="settings-bio" className="text-2xl font-semibold">
+            Bio
+          </label>
           <Textarea
+            id="settings-bio"
+            maxLength={500}
+            aria-describedby="settings-bio-help"
             className="min-h-32 w-full border border-solid border-primary/40 bg-background"
             value={formData.bio}
             onChange={handleChange("bio")}
           />
+          <p id="settings-bio-help" className="text-sm text-text-muted">
+            Maximum 500 de caractere.
+          </p>
         </div>
         <button
           type="button"
@@ -378,6 +398,7 @@ const SettingsPage = () => {
 };
 
 const StyledInput = ({
+  id,
   placeholder,
   className,
   value,
@@ -386,6 +407,7 @@ const StyledInput = ({
   required = false,
   type = "text",
 }: {
+  id?: string;
   placeholder: string;
   className: string;
   value?: string;
@@ -396,6 +418,7 @@ const StyledInput = ({
 }) => {
   return (
     <Input
+      id={id}
       type={type}
       placeholder={placeholder}
       className={cn(

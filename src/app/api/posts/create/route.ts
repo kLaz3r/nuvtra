@@ -2,23 +2,13 @@ import { NextResponse } from "next/server";
 import { isUniqueViolation } from "~/lib/db-errors";
 import { extractHashtags } from "~/lib/hashtags";
 import { extractMentions } from "~/lib/mentions";
+import { firstZodError, postCreateSchema } from "~/lib/validation";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
+import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
-
-type CreatePostBody = {
-  bodyText?: string;
-  image?: string | null;
-  mediaUrls?: string[] | null;
-  status?: "published" | "draft" | "scheduled";
-  scheduledAt?: string | null;
-};
-
-function isHttpUrl(value: string) {
-  return /^https?:\/\//.test(value);
-}
 
 export async function POST(request: Request) {
   try {
@@ -35,20 +25,17 @@ export async function POST(request: Request) {
     });
     if (limited) return limited;
 
-    const body = (await request.json()) as CreatePostBody;
-    const content = body.bodyText?.trim();
-    if (!content) {
+    const parsed = postCreateSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Body text is required" },
+        { error: firstZodError(parsed.error) },
         { status: 400 },
       );
     }
-    if (content.length > 5000) {
-      return NextResponse.json(
-        { error: "Post content must be 5000 characters or less" },
-        { status: 400 },
-      );
-    }
+    const body = parsed.data;
+    const content = body.bodyText;
 
     const rawMedia = Array.isArray(body.mediaUrls)
       ? body.mediaUrls
@@ -58,40 +45,11 @@ export async function POST(request: Request) {
     const mediaUrls = rawMedia
       .map((url) => (typeof url === "string" ? url.trim() : ""))
       .filter(Boolean);
-    if (mediaUrls.length > 4) {
-      return NextResponse.json(
-        { error: "A post can include up to 4 media items" },
-        { status: 400 },
-      );
-    }
-    if (mediaUrls.some((url) => !isHttpUrl(url))) {
-      return NextResponse.json({ error: "Invalid media URL" }, { status: 400 });
-    }
 
     const status = body.status ?? "published";
-    if (!["published", "draft", "scheduled"].includes(status)) {
-      return NextResponse.json({ error: "Invalid post status" }, { status: 400 });
-    }
     let scheduledAt: Date | null = null;
     if (status === "scheduled") {
-      if (!body.scheduledAt) {
-        return NextResponse.json(
-          { error: "A scheduled post requires scheduledAt" },
-          { status: 400 },
-        );
-      }
-      scheduledAt = new Date(body.scheduledAt);
-      if (
-        Number.isNaN(scheduledAt.getTime()) ||
-        scheduledAt.getTime() <= Date.now()
-      ) {
-        return NextResponse.json(
-          { error: "scheduledAt must be in the future" },
-          { status: 400 },
-        );
-      }
-    } else if (status === "published") {
-      scheduledAt = null;
+      scheduledAt = new Date(body.scheduledAt!);
     }
 
     const hashtags = extractHashtags(content);
@@ -113,6 +71,7 @@ export async function POST(request: Request) {
       .returning();
 
     if (status === "published" && created) {
+      invalidateProfileCache();
       await notifyMentions({
         usernames: mentions,
         actorId: currentUser.id,

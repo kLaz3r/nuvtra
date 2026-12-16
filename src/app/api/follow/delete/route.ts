@@ -2,6 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { follows, notifications } from "~/server/db/schema";
+import { invalidateProfileCache } from "~/server/profiles";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(req: Request) {
@@ -10,7 +12,16 @@ export async function POST(req: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const { followingId } = (await req.json()) as { followingId?: string };
+    const limited = await enforceRateLimit({
+      request: req,
+      scope: "follows:delete",
+      identifier: currentUser.id,
+      limit: 60,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
+
+    const { followingId } = await req.json() as { followingId?: string };
     const followerId = currentUser.id;
 
     if (!followingId) {
@@ -39,6 +50,7 @@ export async function POST(req: Request) {
         ),
       );
 
+    invalidateProfileCache();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting follow:", error);

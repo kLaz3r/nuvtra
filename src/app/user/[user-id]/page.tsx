@@ -1,14 +1,18 @@
+import { and, eq } from "drizzle-orm";
 import { MessageSquare, Pencil } from "lucide-react";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { CountryLabel } from "~/components/CountryLabel";
 import FollowButton from "~/components/FollowButton";
-import { ProfileViewTracker } from "~/components/ProfileViewTracker";
-import { Post } from "~/components/Post";
 import { ProfileFollowLists } from "~/components/ProfileFollowLists";
+import { ProfilePosts } from "~/components/ProfilePosts";
+import { ProfileViewTracker } from "~/components/ProfileViewTracker";
 import { IconLink } from "~/components/ui/icon-button";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { getDisplayName } from "~/lib/user";
+import { db } from "~/server/db";
+import { follows } from "~/server/db/schema";
+import { getProfilePosts } from "~/server/profile-posts";
 import { getCachedProfile } from "~/server/profiles";
 import { getCurrentUser } from "~/server/session";
 
@@ -24,13 +28,28 @@ export default async function UserProfile({
   ]);
   if (!profile) notFound();
 
-  const { user, followerIds, followerDetails, followingDetails } = profile;
-  const isFollowing = Boolean(
-    currentUser && followerIds.includes(currentUser.id),
-  );
+  const { user, followerCount, followingCount } = profile;
+  const isFollowing =
+    currentUser && currentUser.id !== user.id
+      ? Boolean(
+          await db.query.follows.findFirst({
+            where: and(
+              eq(follows.followerId, currentUser.id),
+              eq(follows.followingId, user.id),
+            ),
+            columns: { id: true },
+          }),
+        )
+      : false;
   const canViewContent =
     !user.isPrivate || currentUser?.id === user.id || isFollowing;
-  const visiblePosts = canViewContent ? profile.posts : [];
+  const postsPage = canViewContent
+    ? await getProfilePosts({
+        authorId: user.id,
+        viewerId: currentUser?.id ?? null,
+        limit: 20,
+      }).catch(() => ({ posts: [], nextCursor: null }))
+    : { posts: [], nextCursor: null };
 
   return (
     <main className="flex min-h-screen min-w-80 flex-col items-center p-4">
@@ -63,10 +82,9 @@ export default async function UserProfile({
             <CountryLabel location={user.location} />
           </h3>
           <ProfileFollowLists
-            followerCount={profile.followerCount}
-            followingCount={profile.followingCount}
-            followers={followerDetails}
-            following={followingDetails}
+            followerCount={followerCount}
+            followingCount={followingCount}
+            userId={user.id}
             canViewContent={canViewContent}
           />
           <p className="text-sm text-text-muted">
@@ -126,40 +144,17 @@ export default async function UserProfile({
         <h2 className="text-sm font-semibold uppercase tracking-wide text-text-muted">
           Postări
         </h2>
-        {visiblePosts.length === 0 ? (
+        {canViewContent ? (
+          <ProfilePosts
+            key={user.id}
+            initialPosts={postsPage.posts}
+            initialCursor={postsPage.nextCursor}
+            userId={user.id}
+          />
+        ) : (
           <p className="w-full text-center text-sm text-text-muted">
             Nu există postări.
           </p>
-        ) : (
-          <div className="flex w-full flex-col items-center gap-4">
-            {visiblePosts.map((post) => (
-              <Post
-            key={post.id}
-                post={{
-                  id: post.id,
-                  content: post.content,
-                  imageUrl: post.imageUrl,
-                  mediaUrls: post.mediaUrls,
-                  pinned: post.pinned,
-                  createdAt: new Date(post.createdAt),
-                  commentsCount: post.commentsCount,
-                  comments: [],
-                  likes: post.likes,
-                  author: {
-                    id: user.id,
-                    name: user.name,
-                    username: user.username,
-                    email: "",
-                    bio: user.bio,
-                    location: user.location,
-                    avatar: user.avatar,
-                    verified: user.verified,
-                    createdAt: user.createdAt,
-                  },
-                }}
-              />
-            ))}
-          </div>
         )}
       </section>
     </main>

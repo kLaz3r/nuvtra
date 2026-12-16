@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { messages, notifications } from "~/server/db/schema";
+import { isBlockedBetween } from "~/server/blocks";
 import { getUserFromRequest } from "~/server/session";
 
 type MessageCursor = { timestamp?: unknown; id?: unknown };
@@ -20,6 +21,9 @@ export async function GET(request: Request) {
         { error: "User ID is required" },
         { status: 400 },
       );
+    }
+    if (await isBlockedBetween(currentUser.id, otherId)) {
+      return NextResponse.json({ messages: [], nextCursor: null });
     }
     const limit = parseLimit(searchParams.get("limit"), 30, 100);
     const cursor = decodeCursor<MessageCursor>(searchParams.get("cursor"));
@@ -65,28 +69,42 @@ export async function GET(request: Request) {
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(limit + 1);
 
-    await db
-      .update(messages)
-      .set({ readAt: new Date() })
+    // Only write when there is something unread; polling must stay read-only otherwise.
+    const unread = await db
+      .select({ id: messages.id })
+      .from(messages)
       .where(
         and(
           eq(messages.senderId, otherId),
           eq(messages.recipientId, currentUser.id),
           isNull(messages.readAt),
         ),
-      );
+      )
+      .limit(1);
+    if (unread.length > 0) {
+      await db
+        .update(messages)
+        .set({ readAt: new Date() })
+        .where(
+          and(
+            eq(messages.senderId, otherId),
+            eq(messages.recipientId, currentUser.id),
+            isNull(messages.readAt),
+          ),
+        );
 
-    await db
-      .update(notifications)
-      .set({ isRead: true })
-      .where(
-        and(
-          eq(notifications.userId, currentUser.id),
-          eq(notifications.createdById, otherId),
-          eq(notifications.type, "MESSAGE"),
-          eq(notifications.isRead, false),
-        ),
-      );
+      await db
+        .update(notifications)
+        .set({ isRead: true })
+        .where(
+          and(
+            eq(notifications.userId, currentUser.id),
+            eq(notifications.createdById, otherId),
+            eq(notifications.type, "MESSAGE"),
+            eq(notifications.isRead, false),
+          ),
+        );
+    }
 
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;

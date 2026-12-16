@@ -70,8 +70,8 @@ describe("creator experience", () => {
       jsonRequest("/api/posts/create", {
         bodyText: "Rich post",
         mediaUrls: [
-          "https://example.com/1.png",
-          "https://example.com/2.png",
+          "https://test.public.blob.vercel-storage.com/1.png",
+          "https://test.public.blob.vercel-storage.com/2.png",
         ],
         image: null,
       }),
@@ -81,12 +81,16 @@ describe("creator experience", () => {
       post: { mediaUrls: string[]; imageUrl: string | null };
     };
     expect(data.post.mediaUrls).toHaveLength(2);
-    expect(data.post.imageUrl).toBe("https://example.com/1.png");
+    expect(data.post.imageUrl).toBe(
+      "https://test.public.blob.vercel-storage.com/1.png",
+    );
 
     const tooMany = await createPost(
       jsonRequest("/api/posts/create", {
         bodyText: "Too many",
-        mediaUrls: Array<string>(5).fill("https://example.com/a.png"),
+        mediaUrls: Array<string>(5).fill(
+          "https://test.public.blob.vercel-storage.com/a.png",
+        ),
       }),
     );
     expect(tooMany.status).toBe(400);

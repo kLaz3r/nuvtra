@@ -177,7 +177,7 @@ describe("stories", () => {
     asUser(userA);
     const createRes = await createStory(
       jsonRequest("/api/stories", {
-        imageUrl: "https://example.com/story.png",
+        imageUrl: "https://test.public.blob.vercel-storage.com/story.png",
         caption: "My story",
       }),
     );

@@ -202,6 +202,13 @@ export const posts = pgTable("post", {
     table.moderationStatus,
     table.deletedAt,
   ),
+  scheduledIdx: index("nuvtra_post_scheduled_idx")
+    .on(table.status, table.scheduledAt)
+    .where(sql`${table.status} = 'scheduled'`),
+  hashtagsIdx: index("nuvtra_post_hashtags_gin_idx").using(
+    "gin",
+    table.hashtags,
+  ),
 }));
 
 export const comments = pgTable("comment", {
@@ -496,6 +503,9 @@ export const messages = pgTable("message", {
     table.recipientId,
     table.readAt,
   ),
+  recipientSenderCreatedIdx: index(
+    "nuvtra_message_recipient_sender_created_idx",
+  ).on(table.recipientId, table.senderId, table.createdAt),
   contentLengthCheck: check(
     "nuvtra_message_content_length_check",
     sql`char_length(${table.content}) BETWEEN 1 AND 2000`,

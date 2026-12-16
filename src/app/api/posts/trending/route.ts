@@ -18,6 +18,9 @@ export async function GET(request: Request) {
         SELECT unnest(hashtags) AS tag
         FROM nuvtra_post
         WHERE timestamp > now() - interval '30 days'
+          AND status = 'published'
+          AND moderation_status = 'visible'
+          AND deleted_at IS NULL
       ) trending
       WHERE tag <> ''
       GROUP BY tag

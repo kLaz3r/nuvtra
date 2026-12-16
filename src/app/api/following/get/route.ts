@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { follows } from "~/server/db/schema";
+import { isBlockedBetween } from "~/server/blocks";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
@@ -20,6 +21,10 @@ export async function POST(request: Request) {
         { error: "User ID is required" },
         { status: 400 },
       );
+    }
+
+    if (userId !== currentUser.id && (await isBlockedBetween(currentUser.id, userId))) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     // Query the database for the user's following

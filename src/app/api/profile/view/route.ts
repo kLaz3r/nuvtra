@@ -1,6 +1,9 @@
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
-import { profileViews } from "~/server/db/schema";
+import { profileViews, users } from "~/server/db/schema";
+import { isBlockedBetween } from "~/server/blocks";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
@@ -9,6 +12,15 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "profiles:view",
+      identifier: currentUser.id,
+      limit: 300,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
+
     const { userId } = (await request.json()) as { userId?: string };
     if (!userId) {
       return NextResponse.json(
@@ -20,10 +32,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ tracked: false });
     }
     const target = await db.query.users.findFirst({
-      where: (users, { eq }) => eq(users.id, userId),
+      where: and(eq(users.id, userId), isNull(users.deletedAt)),
+      columns: { id: true },
     });
     if (!target) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+    if (await isBlockedBetween(currentUser.id, userId)) {
+      return NextResponse.json({ tracked: false });
     }
     await db
       .insert(profileViews)

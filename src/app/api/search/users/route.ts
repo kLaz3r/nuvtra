@@ -5,6 +5,7 @@ import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
 import { getBlockedUserIds } from "~/server/blocks";
 import { getUserFromRequest } from "~/server/session";
+import { publicUserSelect } from "~/server/users";
 
 type UserCursor = { username?: unknown; id?: unknown };
 
@@ -14,6 +15,11 @@ function escapeLike(value: string) {
 
 export async function GET(request: Request) {
   try {
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const searchQuery = (searchParams.get("searchQuery") ?? "").trim();
     if (!searchQuery) {
@@ -32,12 +38,9 @@ export async function GET(request: Request) {
         ilike(users.bio, pattern),
       )!,
     ];
-    const currentUser = await getUserFromRequest(request);
-    if (currentUser) {
-      const blockedIds = await getBlockedUserIds(currentUser.id);
-      if (blockedIds.length > 0) {
-        filters.push(notInArray(users.id, blockedIds));
-      }
+    const blockedIds = await getBlockedUserIds(currentUser.id);
+    if (blockedIds.length > 0) {
+      filters.push(notInArray(users.id, blockedIds));
     }
 
     if (cursor) {
@@ -59,17 +62,7 @@ export async function GET(request: Request) {
     }
 
     const rows = await db
-      .select({
-        id: users.id,
-        name: users.name,
-        username: users.username,
-        email: users.email,
-        bio: users.bio,
-        avatar: users.avatar,
-        verified: users.verified,
-        createdAt: users.createdAt,
-        location: users.location,
-      })
+      .select(publicUserSelect)
       .from(users)
       .where(and(...filters))
       .orderBy(asc(users.username), asc(users.id))

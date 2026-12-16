@@ -67,7 +67,7 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Trending topics** — hashtag extraction on posts, `#hashtag` trending sidebar with counts, and hashtag search links.
 - **Saved posts** — save/unsave posts, `/saved` page with cursor-paginated saved posts, and navbar shortcut.
 - **Share** — native Web Share API when available, otherwise copy post link to clipboard with feedback.
-- **Direct messages** — 1:1 conversations with unread counts, read-state tracking, polling and cursor-loaded message history.
+- **Direct messages** — 1:1 conversations with unread counts, read-state tracking, visibility-aware polling and cursor-loaded message history.
 - **Stories** — image/caption stories that expire automatically after 24 hours, viewer modal, and author-only deletion.
 - **Collections** — saved posts can be organized into named collections with ownership checks and paginated collection views.
 - **Mentions & hashtags** — `@username` mentions create notifications and link to profiles; `#hashtags` link to search and power trending topics.
@@ -78,11 +78,11 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Rich media posts** — up to 4 images per post in a responsive gallery, stored in `media_urls` with validation.
 - **Drafts & scheduled posts** — save drafts or schedule future posts; drafts stay hidden from feeds/search/other users until published; due scheduled posts are published lazily when feeds/queries run.
 - **Post & profile view tracking** — deduplicated per viewer with `post_view` and `profile_view` tables powering creator analytics.
-- **Safety & moderation** — report and block tables/APIs, `moderation_status` on posts/comments with visibility filtering, soft deletion for posts and accounts, database content-length constraints, block-aware feed/suggestions/messaging, and private-profile toggle with content gating.
+- **Safety & moderation** — report and block tables/APIs, `moderation_status` on posts/comments with visibility filtering, soft deletion for posts and accounts, database content-length constraints, block and private-account gating enforced in API routes (feeds, search, post detail, comments, likes, follows, saves, collections, stories, views and messaging), explicit public-user DTOs, Zod request validation, and private-profile toggle with content gating.
 - **Notification lifecycle** — unliking/unfollowing removes the corresponding notification so a later re-like/re-follow creates a fresh notification while partial unique indexes still prevent duplicates during an active relationship.
 - **Admin Dashboard** — role-protected `/admin` dashboard with platform stats, report queue actions (review/dismiss/hide/restore content), user management (verify/unverify, promote/demote, soft-delete/restore), DB query monitor, and navbar shortcut for admins.
 - **Security hardening** — database-backed rate limiting for sign-in/sign-up/comments/post creation/uploads, same-origin CSRF checks on mutating API requests, magic-byte image validation on server-side uploads, server-side authorization audit, session-token stripping from auth API responses, and account data export + deletion controls in Settings.
-- **Performance & monitoring** — 60s cached public profiles (`unstable_cache`), optimized Next.js image delivery (AVIF/WebP, long cache TTL, responsive `sizes`, lazy avatars), reduced feed queries (single comment-count aggregation instead of nested comment payloads, no profile query on feed mount, view tracking only on post detail), admin database query monitor (normalized query shapes, no params), and loading skeletons + error boundaries across routes.
+- **Performance & monitoring** — 60s cached public profile identity/counts with tag invalidation on mutations (`unstable_cache` + `revalidateTag`), paginated profile posts and follower/following lists, optimized Next.js image delivery (AVIF/WebP, long cache TTL, responsive `sizes`, lazy avatars), aggregated like counts/liked-by-viewer and comment counts instead of loading all like or comment rows, guarded indexed scheduled-post publishing, trigram/GIN indexes for search and hashtags, visibility-aware polling instead of SSE, admin database query monitor (normalized query shapes, no params), and loading skeletons + error boundaries across routes.
 - **Posts** — create, edit, and soft-delete multi-image posts (up to 4 images); server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -440,6 +440,8 @@ Validated in [`src/env.js`](./src/env.js).
 | `POSTGRES_URL` | Yes | PostgreSQL connection string (pooled Neon/Vercel Postgres URL is fine). |
 | `BETTER_AUTH_SECRET` | Yes | Secret used to sign Better Auth tokens/cookies. At least 32 characters. Generate with `openssl rand -base64 32`. |
 | `BLOB_READ_WRITE_TOKEN` | Yes | Vercel Blob read/write token. Added automatically when a Blob store is connected to the Vercel project. |
+| `ALLOWED_MEDIA_HOSTS` | No | Comma-separated extra hostnames allowed for media URLs (Vercel Blob, GitHub are allowed by default). |
+| `NEXT_PUBLIC_ANALYTICS_SRC` · `NEXT_PUBLIC_ANALYTICS_WEBSITE_ID` | No | Optional analytics script URL and site ID. No analytics script is loaded unless both are set. |
 | `BETTER_AUTH_URL` | No (recommended) | Public base URL used by Better Auth (e.g. `http://localhost:3000`, `https://nuvtra.vercel.app`). When omitted, falls back to `VERCEL_URL` or localhost. |
 | `NODE_ENV` | No | `development`, `test`, or `production` (defaults to `development`). |
 | `DB_MONITOR_LOG` | No | Set to `true` to emit structured normalized DB query logs (no parameters). |
@@ -475,14 +477,14 @@ pnpm db:studio     # open Drizzle Studio
 
 ## Storage Setup (Vercel Blob)
 
-Images (post images and profile avatars) are uploaded directly from the browser to Vercel Blob:
+Images (post images and profile avatars) are validated and uploaded server-side to Vercel Blob:
 
 1. In Vercel, open **Storage → Create → Blob**, create a **public** store (e.g. `nuvtra-uploads`), and connect it to the project for Production, Preview, and Development.
 2. Vercel adds `BLOB_READ_WRITE_TOKEN` to the project environment; run `vercel env pull .env.local` or copy the token into `.env` for local development.
 3. Upload flow:
-   - Client requests a short-lived token from `POST /api/upload` (requires an authenticated session).
-   - The route restricts uploads to `image/jpeg`, `image/png`, `image/webp`, `image/gif`, max 4 MB.
-   - Client uploads directly to Vercel Blob and stores the returned public URL on the post/avatar.
+   - Client sends a multipart file to `POST /api/upload` (requires an authenticated session and is rate limited).
+   - The route restricts uploads to `image/jpeg`, `image/png`, `image/webp`, `image/gif`, max 4 MB, checks magic bytes, then re-encodes with `sharp` (rotates, limits to 2048px and 40 MP, strips EXIF/GPS metadata) before writing to Vercel Blob.
+   - Media URLs in posts/stories/avatars are restricted to the app's Vercel Blob host (plus configured `ALLOWED_MEDIA_HOSTS`), and managed blobs are deleted when media is removed, posts/stories are deleted, or avatars/accounts are replaced/deleted.
 
 > For local testing without a Blob store, the rest of the app works, but image uploads will fail because `BLOB_READ_WRITE_TOKEN` is required by env validation.
 
@@ -527,7 +529,9 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/messages/send` | Send a direct message |
 | `GET` | `/api/messages/get` | Cursor-paginated thread with a user; marks incoming messages read |
 | `GET` | `/api/messages/conversations` | Recent conversations with last message and unread count |
-| `GET/POST` | `/api/stories` | List active (non-expired) stories / create a 24h story |
+| `GET` | `/api/users/posts` | Cursor-paginated visible posts for a profile (respects private/block rules) |
+| `GET` | `/api/stories` | List active (non-expired) stories |
+| `POST` | `/api/stories` | Create a 24h story |
 | `POST` | `/api/stories/delete` | Delete own story |
 | `GET/POST` | `/api/collections` | List collections with item counts / create a collection |
 | `POST` | `/api/collections/add` · `/api/collections/remove` · `/api/collections/delete` | Manage collection items/collections |
@@ -630,7 +634,7 @@ pnpm build          # production build verification
 
 ### Performance notes
 
-- **Profile caching:** public profile data (`src/server/profiles.ts`) is cached for 60 seconds with `unstable_cache`/tag `profiles`; profile mutations may take up to 60s to reflect in cached views.
+- **Profile caching:** public profile identity and follower/following counts (`src/server/profiles.ts`) are cached for 60 seconds with `unstable_cache`/tag `profiles`, and mutations call `revalidateTag("profiles")`. Profile posts and follow lists are fetched separately with cursor pagination.
 - **Image delivery:** `next.config.js` enables AVIF/WebP and a 31-day minimum cache TTL; post grids, avatars, story images and previews pass responsive `sizes`/quality; Radix avatar images load lazily with async decoding.
 - **Feed efficiency:** the feed page uses the Better Auth session instead of fetching `/api/users/get` on mount; feed/search/saved/collection APIs return `commentsCount` via one grouped count query instead of embedding every comment; per-post view tracking runs on post detail only to avoid N+1 requests while scrolling.
 - **DB monitoring:** Drizzle logs normalized query shapes into an in-memory ring buffer (parameters are never stored; string literals are masked). View metrics in `/admin` or `GET /api/admin/db-monitor`; set `DB_MONITOR_LOG=true` for structured console logs.
@@ -638,11 +642,11 @@ pnpm build          # production build verification
 
 ### Security notes
 
-- **Rate limiting:** login (`20 / 15 min` per IP+email), registration (`10 / hour` per submitted IP+email), post creation (`20 / hour` per user), comment creation (`30 / 10 min` per user), uploads (`60 / hour` per user), stored atomically in `nuvtra_rate_limit`. Limiter failures fail closed (`503`).
+- **Rate limiting:** login (`20 / 15 min` per IP+handle plus `60 / 15 min` per IP), registration (`10 / hour` per IP+handle plus `20 / hour` per IP), post creation/update/delete, comment creation, uploads, messages, likes, follows, blocks, reports, and view tracking, stored atomically in `nuvtra_rate_limit` with periodic cleanup of expired buckets. Client IPs are read from platform-trusted headers (`x-real-ip` / `x-vercel-forwarded-for`, falling back to the right-most forwarded hop). Limiter failures fail closed (`503`).
 - **CSRF:** middleware rejects mutating `/api/*` requests with a mismatched `Origin` or `Sec-Fetch-Site: cross-site`; Better Auth also validates trusted origins.
-- **Authorization:** every mutation route derives identity from the Better Auth session and verifies resource ownership; admin routes additionally require `role = 'admin'`.
+- **Authorization:** every mutation route derives identity from the Better Auth session and verifies resource ownership; admin routes additionally require `role = 'admin'`. Search endpoints require authentication, public API responses use explicit column allow-lists (no emails/roles/notifications/drafts of other users), and private-account/block visibility is enforced server-side on reads and mutations.
 - **Tokens:** Better Auth JSON responses are sanitized through `/api/auth/[...all]` to strip top-level `token` and `session.token`; session cookies remain `HttpOnly` and data export excludes accounts/sessions/password hashes.
-- **Uploads:** server validates file size, declared MIME type, and actual file signature before writing to Vercel Blob; client-side quick checks remain for UX only.
+- **Uploads:** server validates file size, declared MIME type, and actual file signature, re-encodes images with `sharp` (dimension/pixel limits, metadata stripping) before writing to Vercel Blob; client-side quick checks remain for UX only.
 
 ### Continuous integration & deployment gating
 
@@ -705,10 +709,10 @@ pnpm dlx vercel --prod
 - UI copy is in Romanian only.
 - User verification is managed by admins in `/admin` (no self-service verification request workflow yet).
 - Stories have a 24-hour expiry filter and cleanup is lazy (expired rows are filtered at query time; no scheduled purge job).
-- Direct messages use polling (4–5s intervals) rather than WebSockets/Realtime.
-- Scheduled posts are published lazily when feed/search/detail/creator queries run (no dedicated cron worker yet).
+- Direct messages and notifications use visibility-aware polling (8s / 20s, paused while hidden) rather than WebSockets/Realtime.
+- Scheduled posts are published lazily when feed/search/detail/creator queries run via a guarded check backed by a partial index (a dedicated cron worker is still recommended for production schedules).
 - Analytics count unique viewers per post/profile (not raw repeat impressions).
-- Profile cache is time-based (60s) with no active tag invalidation on every mutation.
+- Profile identity/count cache is time-based (60s) with tag invalidation on mutations; profile posts and follow lists are paginated.
 - In-memory DB query monitor metrics are per server instance and reset on cold starts.
 - Admin access is controlled by `users.role` (`user` / `admin`). The existing project owner account was promoted to admin; additional admins can be promoted from `/admin` or via SQL.
 - Soft-deleted accounts revoke sessions and cannot sign in again; admins can restore them from `/admin`, though data-retention policies remain manual.

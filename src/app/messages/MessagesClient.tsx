@@ -9,6 +9,7 @@ import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/lib/auth-client";
 import { getDisplayName } from "~/lib/user";
+import { startVisibilityAwarePolling } from "~/lib/polling";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 
 type Conversation = {
@@ -59,6 +60,7 @@ export function MessagesClient({
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const messagesRequestRef = useRef(0);
 
   const fetchConversations = useCallback(async () => {
     const res = await fetch("/api/messages/conversations");
@@ -69,10 +71,12 @@ export function MessagesClient({
 
   const fetchMessages = useCallback(
     async (userId: string, olderCursor?: string) => {
+      const requestId = olderCursor ? -1 : ++messagesRequestRef.current;
       const params = new URLSearchParams({ userId, limit: "30" });
       if (olderCursor) params.set("cursor", olderCursor);
       const res = await fetch(`/api/messages/get?${params.toString()}`);
       if (!res.ok) return;
+      if (requestId !== -1 && requestId !== messagesRequestRef.current) return;
       const data = (await res.json()) as {
         messages: Message[];
         nextCursor: string | null;
@@ -94,13 +98,12 @@ export function MessagesClient({
   );
 
   useEffect(() => {
-    void fetchConversations();
-    const id = setInterval(() => void fetchConversations(), 5000);
-    return () => clearInterval(id);
+    return startVisibilityAwarePolling(fetchConversations, 15000);
   }, [fetchConversations]);
 
   useEffect(() => {
     if (!selectedUserId) return;
+    let cancelled = false;
     const conv = conversations.find((c) => c.userId === selectedUserId);
     if (conv) {
       setPartner({
@@ -113,12 +116,13 @@ export function MessagesClient({
       });
     } else {
       void (async () => {
-        const res = await fetch("/api/users/get", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ userId: selectedUserId }),
-        });
-        if (res.ok) {
+        try {
+          const res = await fetch("/api/users/get", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ userId: selectedUserId }),
+          });
+          if (!res.ok || cancelled) return;
           const data = (await res.json()) as Partner;
           setPartner({
             id: data.id ?? selectedUserId,
@@ -128,16 +132,28 @@ export function MessagesClient({
             location: data.location,
             verified: data.verified,
           });
+        } catch {
+          // Partner info is supplementary; keep previous value.
         }
       })();
     }
-    void fetchMessages(selectedUserId);
-    const id = setInterval(() => {
-      void fetchMessages(selectedUserId);
-      void fetchConversations();
-    }, 4000);
-    return () => clearInterval(id);
-  }, [selectedUserId, fetchMessages, fetchConversations, conversations]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedUserId, conversations]);
+
+  useEffect(() => {
+    if (!selectedUserId) return;
+    setMessages([]);
+    setCursor(null);
+    return startVisibilityAwarePolling(
+      async () => {
+        await fetchMessages(selectedUserId);
+        await fetchConversations();
+      },
+      8000,
+    );
+  }, [selectedUserId, fetchMessages, fetchConversations]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });

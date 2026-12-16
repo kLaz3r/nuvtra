@@ -2,20 +2,22 @@ import { and, desc, eq, inArray, isNull, lt, notInArray, or, sql, type SQL } fro
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
-import {
-  follows,
-  posts,
-  savedPosts,
-} from "~/server/db/schema";
-import { getBlockedUserIds } from "~/server/blocks";
+import { follows, posts, savedPosts } from "~/server/db/schema";
 import { publishDueScheduledPosts } from "~/server/publish-scheduled";
-import { getVisibleCommentCounts } from "~/server/post-stats";
+import {
+  getLikeSummaries,
+  getVisibleCommentCounts,
+  withPostMeta,
+} from "~/server/post-stats";
 import { getUserFromRequest } from "~/server/session";
+import { publicUserColumns } from "~/server/users";
+import { getHiddenAuthorIds } from "~/server/visibility";
 
 type FeedCursor = {
   timestamp?: unknown;
   id?: unknown;
   relevance?: unknown;
+  interests?: unknown;
 };
 
 async function getSavedPostIds(userId: string, postIds: string[]) {
@@ -39,7 +41,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     await publishDueScheduledPosts();
-    const blockedIds = await getBlockedUserIds(currentUser.id);
+    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
 
     const { searchParams } = new URL(request.url);
     const limit = parseLimit(searchParams.get("limit"), 10, 30);
@@ -74,8 +76,8 @@ export async function GET(request: Request) {
         eq(posts.moderationStatus, "visible"),
         isNull(posts.deletedAt),
       ];
-      if (blockedIds.length > 0) {
-        conditions.push(notInArray(posts.authorId, blockedIds));
+      if (hiddenAuthorIds.length > 0) {
+        conditions.push(notInArray(posts.authorId, hiddenAuthorIds));
       }
       if (cursor && cursorDate && typeof cursor.id === "string") {
         conditions.push(
@@ -89,8 +91,7 @@ export async function GET(request: Request) {
       const rows = await db.query.posts.findMany({
         where: and(...conditions),
         with: {
-          author: true,
-          likes: true,
+          author: { columns: publicUserColumns },
         },
         orderBy: [desc(posts.timestamp), desc(posts.id)],
         limit: limit + 1,
@@ -99,9 +100,10 @@ export async function GET(request: Request) {
       const hasMore = rows.length > limit;
       const page = hasMore ? rows.slice(0, limit) : rows;
       const pageIds = page.map((post) => post.id);
-      const [savedIds, commentCounts] = await Promise.all([
+      const [savedIds, commentCounts, likeSummaries] = await Promise.all([
         getSavedPostIds(currentUser.id, pageIds),
         getVisibleCommentCounts(pageIds),
+        getLikeSummaries(pageIds, currentUser.id),
       ]);
       const last = page[page.length - 1];
       const nextCursor =
@@ -113,57 +115,80 @@ export async function GET(request: Request) {
           : null;
 
       return NextResponse.json({
-        posts: page.map((post) => ({
-          ...post,
-          saved: savedIds.has(post.id),
-          suggested: false,
-          commentsCount: commentCounts.get(post.id) ?? 0,
-        })),
+        posts: page.map((post) =>
+          withPostMeta(post, {
+            saved: savedIds.has(post.id),
+            suggested: false,
+            commentsCount: commentCounts.get(post.id) ?? 0,
+            likeSummary: likeSummaries.get(post.id),
+          }),
+        ),
         nextCursor,
       });
     }
 
     // "For You": rank posts by overlap with hashtags from liked, saved, and
     // followed accounts' posts; fall back to newest when there are no interests.
-    const interestRows = await db.execute<{ tag: string }>(sql`
-      SELECT DISTINCT tag FROM (
-        SELECT unnest(p.hashtags) AS tag
-        FROM nuvtra_post p
-        JOIN nuvtra_like l ON l.post_id = p.id
-        WHERE l.user_id = ${currentUser.id}
-        UNION
-        SELECT unnest(p.hashtags) AS tag
-        FROM nuvtra_post p
-        JOIN nuvtra_follow f ON f.following_id = p.author_id
-        WHERE f.follower_id = ${currentUser.id}
-        UNION
-        SELECT unnest(p.hashtags) AS tag
-        FROM nuvtra_post p
-        JOIN nuvtra_saved_post s ON s.post_id = p.id
-        WHERE s.user_id = ${currentUser.id}
-      ) interest
-      WHERE tag <> ''
-    `);
-    const interestTags = Array.from(interestRows)
-      .map((row) => row.tag)
-      .filter(Boolean);
-    const interestJson = JSON.stringify(interestTags);
+    // The interest snapshot is stored in the cursor so pagination stays stable
+    // even if the viewer's interests change while scrolling.
+    let interestTags: string[] | null = null;
+    if (cursor && typeof cursor.interests === "string") {
+      try {
+        const parsed: unknown = JSON.parse(cursor.interests);
+        if (
+          Array.isArray(parsed) &&
+          parsed.every((tag): tag is string => typeof tag === "string")
+        ) {
+          interestTags = parsed;
+        }
+      } catch {
+        interestTags = null;
+      }
+    }
+    if (interestTags === null) {
+      const interestRows = await db.execute<{ tag: string }>(sql`
+        SELECT DISTINCT tag FROM (
+          SELECT unnest(p.hashtags) AS tag
+          FROM nuvtra_post p
+          JOIN nuvtra_like l ON l.post_id = p.id
+          WHERE l.user_id = ${currentUser.id}
+          UNION
+          SELECT unnest(p.hashtags) AS tag
+          FROM nuvtra_post p
+          JOIN nuvtra_follow f ON f.following_id = p.author_id
+          WHERE f.follower_id = ${currentUser.id}
+          UNION
+          SELECT unnest(p.hashtags) AS tag
+          FROM nuvtra_post p
+          JOIN nuvtra_saved_post s ON s.post_id = p.id
+          WHERE s.user_id = ${currentUser.id}
+        ) interest
+        WHERE tag <> ''
+      `);
+      interestTags = Array.from(interestRows)
+        .map((row) => row.tag)
+        .filter(Boolean);
+    }
 
-    const relevanceExpr = sql<number>`(
-      SELECT count(*)::int
-      FROM unnest(${posts.hashtags}) AS post_tag
-      WHERE post_tag = ANY(
-        ARRAY(SELECT jsonb_array_elements_text(${interestJson}::jsonb))
-      )
-    )`;
+    const hasInterests = interestTags.length > 0;
+    const interestJson = JSON.stringify(interestTags);
+    const relevanceExpr = hasInterests
+      ? sql<number>`(
+          SELECT count(*)::int
+          FROM unnest(${posts.hashtags}) AS post_tag
+          WHERE post_tag = ANY(
+            ARRAY(SELECT jsonb_array_elements_text(${interestJson}::jsonb))
+          )
+        )`
+      : sql<number>`0::int`;
 
     const forYouConditions: SQL[] = [
       eq(posts.status, "published"),
       eq(posts.moderationStatus, "visible"),
       isNull(posts.deletedAt),
     ];
-    if (blockedIds.length > 0) {
-      forYouConditions.push(notInArray(posts.authorId, blockedIds));
+    if (hiddenAuthorIds.length > 0) {
+      forYouConditions.push(notInArray(posts.authorId, hiddenAuthorIds));
     }
     if (cursor && cursorDate && typeof cursor.id === "string") {
       const cursorRelevance =
@@ -176,18 +201,27 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
       }
       const cursorIso = cursorDate.toISOString();
-      forYouConditions.push(sql`(
-        (${relevanceExpr}) < ${cursorRelevance}
-        OR (
-          (${relevanceExpr}) = ${cursorRelevance}
-          AND ${posts.timestamp} < ${cursorIso}::timestamptz
-        )
-        OR (
-          (${relevanceExpr}) = ${cursorRelevance}
-          AND ${posts.timestamp} = ${cursorIso}::timestamptz
-          AND ${posts.id} < ${cursor.id}
-        )
-      )`);
+      if (hasInterests) {
+        forYouConditions.push(sql`(
+          (${relevanceExpr}) < ${cursorRelevance}
+          OR (
+            (${relevanceExpr}) = ${cursorRelevance}
+            AND ${posts.timestamp} < ${cursorIso}::timestamptz
+          )
+          OR (
+            (${relevanceExpr}) = ${cursorRelevance}
+            AND ${posts.timestamp} = ${cursorIso}::timestamptz
+            AND ${posts.id} < ${cursor.id}
+          )
+        )`);
+      } else {
+        forYouConditions.push(
+          or(
+            lt(posts.timestamp, cursorDate),
+            and(eq(posts.timestamp, cursorDate), lt(posts.id, cursor.id)),
+          )!,
+        );
+      }
     }
 
     const rankedRows = await db
@@ -198,7 +232,11 @@ export async function GET(request: Request) {
       })
       .from(posts)
       .where(and(...forYouConditions))
-      .orderBy(desc(relevanceExpr), desc(posts.timestamp), desc(posts.id))
+      .orderBy(
+        ...(hasInterests ? [desc(relevanceExpr)] : []),
+        desc(posts.timestamp),
+        desc(posts.id),
+      )
       .limit(limit + 1);
 
     const hasMore = rankedRows.length > limit;
@@ -211,13 +249,13 @@ export async function GET(request: Request) {
     const fullPosts = await db.query.posts.findMany({
       where: inArray(posts.id, ids),
       with: {
-        author: true,
-        likes: true,
+        author: { columns: publicUserColumns },
       },
     });
-    const [savedIds, commentCounts] = await Promise.all([
+    const [savedIds, commentCounts, likeSummaries] = await Promise.all([
       getSavedPostIds(currentUser.id, ids),
       getVisibleCommentCounts(ids),
+      getLikeSummaries(ids, currentUser.id),
     ]);
     const postById = new Map(fullPosts.map((post) => [post.id, post]));
     const relevanceById = new Map(
@@ -227,12 +265,14 @@ export async function GET(request: Request) {
     const orderedPosts = ids
       .map((id) => postById.get(id))
       .filter((post): post is NonNullable<typeof post> => Boolean(post))
-      .map((post) => ({
-        ...post,
-        saved: savedIds.has(post.id),
-        suggested: (relevanceById.get(post.id) ?? 0) > 0,
-        commentsCount: commentCounts.get(post.id) ?? 0,
-      }));
+      .map((post) =>
+        withPostMeta(post, {
+          saved: savedIds.has(post.id),
+          suggested: (relevanceById.get(post.id) ?? 0) > 0,
+          commentsCount: commentCounts.get(post.id) ?? 0,
+          likeSummary: likeSummaries.get(post.id),
+        }),
+      );
 
     const last = pageRanked[pageRanked.length - 1];
     const nextCursor =
@@ -241,6 +281,7 @@ export async function GET(request: Request) {
             relevance: Number(last.relevance ?? 0),
             timestamp: last.timestamp.toISOString(),
             id: last.id,
+            interests: interestJson,
           })
         : null;
 

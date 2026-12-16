@@ -25,7 +25,15 @@ export function middleware(request: NextRequest) {
       const origin = request.headers.get("origin");
       if (origin) {
         try {
-          if (new URL(origin).host !== request.nextUrl.host) {
+          const forwardedHost = request.headers
+            .get("x-forwarded-host")
+            ?.split(",")[0]
+            ?.trim();
+          const expectedHost =
+            forwardedHost ??
+            request.headers.get("host") ??
+            request.nextUrl.host;
+          if (new URL(origin).host !== expectedHost) {
             return NextResponse.json(
               { error: "Invalid origin" },
               { status: 403 },

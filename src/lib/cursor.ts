@@ -1,4 +1,6 @@
-export function encodeCursor(payload: Record<string, string | number | null>) {
+export function encodeCursor(
+  payload: Record<string, string | number | boolean | null>,
+) {
   return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
 }
 

@@ -61,7 +61,11 @@ const SignInPage = () => {
         onSubmit={(e) => void handleSubmit(e)}
         className="flex w-full max-w-sm flex-col gap-4"
       >
+        <label htmlFor="signin-handle" className="sr-only">
+          Handle
+        </label>
         <Input
+          id="signin-handle"
           type="text"
           placeholder="Handle"
           required
@@ -70,7 +74,11 @@ const SignInPage = () => {
           onChange={(e) => setUsername(e.target.value)}
           className="border border-primary bg-background"
         />
+        <label htmlFor="signin-password" className="sr-only">
+          Parolă
+        </label>
         <Input
+          id="signin-password"
           type="password"
           placeholder="Parolă"
           required
@@ -79,7 +87,11 @@ const SignInPage = () => {
           onChange={(e) => setPassword(e.target.value)}
           className="border border-primary bg-background"
         />
-        {error && <p className="text-sm text-error">{error}</p>}
+        {error && (
+          <p role="alert" className="text-sm text-error">
+            {error}
+          </p>
+        )}
         <IconButton
           type="submit"
           label={isLoading ? "Se încarcă..." : "Logare"}

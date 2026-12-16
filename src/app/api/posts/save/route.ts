@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { savedPosts } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
+import { canViewAuthorContent } from "~/server/visibility";
 
 export async function POST(request: Request) {
   try {
@@ -24,8 +25,12 @@ export async function POST(request: Request) {
           eq(posts.moderationStatus, "visible"),
           isNull(posts.deletedAt),
         ),
+      columns: { id: true, authorId: true },
     });
-    if (!post) {
+    if (
+      !post ||
+      !(await canViewAuthorContent(currentUser.id, post.authorId))
+    ) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
     await db

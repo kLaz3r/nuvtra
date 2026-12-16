@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { createNotification } from "~/lib/notifications";
 import { db } from "~/server/db";
 import { likes } from "~/server/db/schema";
+import { invalidateProfileCache } from "~/server/profiles";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
+import { canViewAuthorContent } from "~/server/visibility";
 
 export async function POST(req: Request) {
   try {
@@ -10,6 +13,15 @@ export async function POST(req: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request: req,
+      scope: "likes:create",
+      identifier: currentUser.id,
+      limit: 120,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
+
     const body = (await req.json()) as { postId?: string };
     const postId = body.postId;
     const userId = currentUser.id;
@@ -29,12 +41,13 @@ export async function POST(req: Request) {
           eq(posts.moderationStatus, "visible"),
           isNull(posts.deletedAt),
         ),
-      with: {
-        author: true,
-      },
+      columns: { id: true, authorId: true },
     });
 
-    if (!post) {
+    if (
+      !post ||
+      !(await canViewAuthorContent(userId, post.authorId))
+    ) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
@@ -48,10 +61,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, duplicate: true });
     }
 
-    if (post.author.id !== userId) {
+    invalidateProfileCache();
+    if (post.authorId !== userId) {
       await createNotification({
         type: "LIKE",
-        userId: post.author.id,
+        userId: post.authorId,
         createdById: userId,
         message: `${currentUser.name?.trim() || currentUser.username} a apreciat postarea ta`,
         postId: postId,

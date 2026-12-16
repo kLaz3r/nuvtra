@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { CountryLabel } from "~/components/CountryLabel";
 import { PostViewTracker } from "~/components/PostViewTracker";
 import { PostTimestamp } from "~/components/PostTimestamp";
@@ -14,7 +15,7 @@ export type User = {
   id: string;
   name?: string | null;
   username: string;
-  email: string;
+  email?: string;
   bio: string | null;
   createdAt: string | Date;
   location: string | null;
@@ -50,11 +51,13 @@ export type Post = {
       verified?: boolean;
     };
   }[];
-  likes: {
+  likes?: {
     id: string;
     userId: string;
     postId: string;
   }[];
+  likesCount?: number;
+  likedByMe?: boolean;
 };
 
 export const Post = ({
@@ -79,7 +82,7 @@ export const Post = ({
     <div className="flex min-h-32 w-full max-w-[500px] animate-fade-up flex-col items-start justify-start gap-4 rounded-lg border border-transparent bg-background p-4 shadow-post transition-all duration-300 hover:border-primary/25 hover:shadow-[0_10px_45px_-14px_rgba(29,183,237,0.45)] sm:p-6 md:max-w-[650px]">
       {trackView && <PostViewTracker postId={post.id} />}
       <div className="flex w-full items-center gap-3">
-        <a href={`/user/${post.author.id}`} className="flex min-w-0 items-center gap-3">
+        <Link href={`/user/${post.author.id}`} className="flex min-w-0 items-center gap-3">
           <Avatar>
             <AvatarImage src={post.author.avatar ?? "/default-avatar.png"} />
             <AvatarFallback>
@@ -103,7 +106,7 @@ export const Post = ({
               )}
             </div>
           </div>
-        </a>
+        </Link>
         <PostTimestamp
           createdAt={post.createdAt}
           className="ml-auto shrink-0"
@@ -165,7 +168,9 @@ export const Post = ({
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <InteractionButtons
-            likes={post.likes}
+            likes={post.likes ?? []}
+            likesCount={post.likesCount}
+            likedByMe={post.likedByMe}
             postId={post.id}
             commentsNum={commentsCount}
             mediaQuery=""

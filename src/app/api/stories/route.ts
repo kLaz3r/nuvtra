@@ -1,8 +1,10 @@
-import { desc, gt } from "drizzle-orm";
+import { desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { isAllowedMediaUrl } from "~/lib/validation";
 import { db } from "~/server/db";
 import { stories } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
+import { getHiddenAuthorIds } from "~/server/visibility";
 
 export async function GET(request: Request) {
   try {
@@ -10,8 +12,15 @@ export async function GET(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
     const rows = await db.query.stories.findMany({
-      where: gt(stories.expiresAt, new Date()),
+      where: (stories, { and, gt, notInArray }) =>
+        and(
+          gt(stories.expiresAt, new Date()),
+          hiddenAuthorIds.length > 0
+            ? notInArray(stories.authorId, hiddenAuthorIds)
+            : undefined,
+        ),
       with: {
         author: {
           columns: {
@@ -46,7 +55,7 @@ export async function POST(request: Request) {
       imageUrl?: string;
       caption?: string;
     };
-    if (!imageUrl || !/^https?:\/\//.test(imageUrl)) {
+    if (!imageUrl || !isAllowedMediaUrl(imageUrl)) {
       return NextResponse.json(
         { error: "A valid image URL is required" },
         { status: 400 },

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
+import { invalidateProfileCache } from "~/server/profiles";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
@@ -49,6 +50,7 @@ export async function POST(request: Request) {
         context: "într-o postare",
       });
     }
+    invalidateProfileCache();
     return NextResponse.json({ post: updated });
   } catch (error) {
     console.error("Error publishing post:", error);

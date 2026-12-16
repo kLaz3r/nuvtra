@@ -1,10 +1,16 @@
-import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, notInArray, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { collectionPosts, posts } from "~/server/db/schema";
-import { getVisibleCommentCounts } from "~/server/post-stats";
+import {
+  getLikeSummaries,
+  getVisibleCommentCounts,
+  withPostMeta,
+} from "~/server/post-stats";
 import { getUserFromRequest } from "~/server/session";
+import { publicUserColumns } from "~/server/users";
+import { getHiddenAuthorIds } from "~/server/visibility";
 
 type CollectionCursor = { timestamp?: unknown; id?: unknown };
 
@@ -76,31 +82,44 @@ export async function GET(request: Request) {
     const pageItems = hasMore ? itemRows.slice(0, limit) : itemRows;
     const postIds = pageItems.map((item) => item.postId);
     if (postIds.length === 0) {
-      return NextResponse.json({ posts: [], nextCursor: null });
+      return NextResponse.json({
+        posts: [],
+        nextCursor: null,
+        collection: { id: collection.id, name: collection.name },
+      });
+    }
+    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
+    const postConditions = [
+      inArray(posts.id, postIds),
+      eq(posts.status, "published"),
+      eq(posts.moderationStatus, "visible"),
+      isNull(posts.deletedAt),
+    ];
+    if (hiddenAuthorIds.length > 0) {
+      postConditions.push(notInArray(posts.authorId, hiddenAuthorIds));
     }
     const fullPosts = await db.query.posts.findMany({
-      where: and(
-        inArray(posts.id, postIds),
-        eq(posts.status, "published"),
-        eq(posts.moderationStatus, "visible"),
-        isNull(posts.deletedAt),
-      ),
+      where: and(...postConditions),
       with: {
-        author: true,
-        likes: true,
+        author: { columns: publicUserColumns },
       },
     });
-    const commentCounts = await getVisibleCommentCounts(postIds);
+    const [commentCounts, likeSummaries] = await Promise.all([
+      getVisibleCommentCounts(postIds),
+      getLikeSummaries(postIds, currentUser.id),
+    ]);
     const postById = new Map(fullPosts.map((post) => [post.id, post]));
     const orderedPosts = postIds
       .map((id) => postById.get(id))
       .filter((post): post is NonNullable<typeof post> => Boolean(post))
-      .map((post) => ({
-        ...post,
-        saved: true,
-        suggested: false,
-        commentsCount: commentCounts.get(post.id) ?? 0,
-      }));
+      .map((post) =>
+        withPostMeta(post, {
+          saved: true,
+          suggested: false,
+          commentsCount: commentCounts.get(post.id) ?? 0,
+          likeSummary: likeSummaries.get(post.id),
+        }),
+      );
     const last = pageItems[pageItems.length - 1];
     const nextCursor =
       hasMore && last

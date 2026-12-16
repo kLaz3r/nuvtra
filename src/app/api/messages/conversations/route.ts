@@ -52,6 +52,12 @@ export async function GET(request: Request) {
         ) AS unread
       FROM latest
       JOIN nuvtra_user u ON u.id = latest.other_id
+      WHERE u.deleted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM nuvtra_block b
+          WHERE (b.blocker_id = ${currentUser.id} AND b.blocked_id = latest.other_id)
+             OR (b.blocker_id = latest.other_id AND b.blocked_id = ${currentUser.id})
+        )
       ORDER BY latest.created_at DESC
       LIMIT 50
     `);

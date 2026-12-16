@@ -9,6 +9,7 @@ import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/lib/auth-client";
 import { getDisplayName } from "~/lib/user";
+import { startVisibilityAwarePolling } from "~/lib/polling";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 
 type Conversation = {
@@ -63,6 +64,7 @@ export function DirectMessagesPanel({
   const [showList, setShowList] = useState(true);
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const messagesRequestRef = useRef(0);
 
   const fetchConversations = useCallback(async () => {
     const res = await fetch("/api/messages/conversations");
@@ -73,10 +75,12 @@ export function DirectMessagesPanel({
 
   const fetchMessages = useCallback(
     async (userId: string, olderCursor?: string) => {
+      const requestId = olderCursor ? -1 : ++messagesRequestRef.current;
       const params = new URLSearchParams({ userId, limit: "30" });
       if (olderCursor) params.set("cursor", olderCursor);
       const res = await fetch(`/api/messages/get?${params.toString()}`);
       if (!res.ok) return;
+      if (requestId !== -1 && requestId !== messagesRequestRef.current) return;
       const data = (await res.json()) as {
         messages: Message[];
         nextCursor: string | null;
@@ -106,16 +110,20 @@ export function DirectMessagesPanel({
   useEffect(() => {
     if (!open) return;
     setIsLoadingConversations(true);
-    void fetchConversations().finally(() => setIsLoadingConversations(false));
-    const id = setInterval(() => void fetchConversations(), 5000);
-    return () => clearInterval(id);
+    return startVisibilityAwarePolling(async () => {
+      await fetchConversations();
+      setIsLoadingConversations(false);
+    }, 15000);
   }, [open, fetchConversations]);
 
   useEffect(() => {
     if (!open || !selectedUserId) return;
-    void fetchMessages(selectedUserId);
-    const id = setInterval(() => void fetchMessages(selectedUserId), 4000);
-    return () => clearInterval(id);
+    setMessages([]);
+    setCursor(null);
+    return startVisibilityAwarePolling(
+      () => fetchMessages(selectedUserId),
+      8000,
+    );
   }, [open, selectedUserId, fetchMessages]);
 
   useEffect(() => {

@@ -3,10 +3,15 @@ import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { posts, users } from "~/server/db/schema";
-import { getBlockedUserIds } from "~/server/blocks";
-import { getVisibleCommentCounts } from "~/server/post-stats";
+import {
+  getLikeSummaries,
+  getVisibleCommentCounts,
+  withPostMeta,
+} from "~/server/post-stats";
 import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import { getUserFromRequest } from "~/server/session";
+import { publicUserColumns } from "~/server/users";
+import { getHiddenAuthorIds } from "~/server/visibility";
 
 type PostCursor = { timestamp?: unknown; id?: unknown };
 
@@ -16,6 +21,10 @@ function escapeLike(value: string) {
 
 export async function GET(request: Request) {
   try {
+    const currentUser = await getUserFromRequest(request);
+    if (!currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     await publishDueScheduledPosts();
     const { searchParams } = new URL(request.url);
     const searchQuery = (searchParams.get("searchQuery") ?? "").trim();
@@ -41,12 +50,9 @@ export async function GET(request: Request) {
       )!,
     ];
 
-    const currentUser = await getUserFromRequest(request);
-    if (currentUser) {
-      const blockedIds = await getBlockedUserIds(currentUser.id);
-      if (blockedIds.length > 0) {
-        filters.push(notInArray(posts.authorId, blockedIds));
-      }
+    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
+    if (hiddenAuthorIds.length > 0) {
+      filters.push(notInArray(posts.authorId, hiddenAuthorIds));
     }
 
     if (cursor) {
@@ -74,34 +80,7 @@ export async function GET(request: Request) {
     const rows = await db.query.posts.findMany({
       where: and(...filters),
       with: {
-        author: {
-          columns: {
-            id: true,
-            name: true,
-            username: true,
-            email: true,
-            bio: true,
-            avatar: true,
-            verified: true,
-            createdAt: true,
-            location: true,
-          },
-        },
-        comments: {
-          with: {
-            author: {
-              columns: {
-                id: true,
-                name: true,
-                username: true,
-                avatar: true,
-                location: true,
-                verified: true,
-              },
-            },
-          },
-        },
-        likes: true,
+        author: { columns: publicUserColumns },
       },
       orderBy: [desc(posts.timestamp), desc(posts.id)],
       limit: limit + 1,
@@ -109,20 +88,26 @@ export async function GET(request: Request) {
 
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
-    const commentCounts = await getVisibleCommentCounts(
-      page.map((post) => post.id),
+    const pageIds = page.map((post) => post.id);
+    const [commentCounts, likeSummaries] = await Promise.all([
+      getVisibleCommentCounts(pageIds),
+      getLikeSummaries(pageIds, currentUser.id),
+    ]);
+    const pageWithMeta = page.map((post) =>
+      withPostMeta(post, {
+        saved: false,
+        suggested: false,
+        commentsCount: commentCounts.get(post.id) ?? 0,
+        likeSummary: likeSummaries.get(post.id),
+      }),
     );
-    const pageWithCounts = page.map((post) => ({
-      ...post,
-      commentsCount: commentCounts.get(post.id) ?? 0,
-    }));
     const last = page[page.length - 1];
     const nextCursor =
       hasMore && last
         ? encodeCursor({ timestamp: last.timestamp.toISOString(), id: last.id })
         : null;
 
-    return NextResponse.json({ posts: pageWithCounts, nextCursor });
+    return NextResponse.json({ posts: pageWithMeta, nextCursor });
   } catch (error) {
     console.error("Error fetching search results:", error);
     return NextResponse.json(

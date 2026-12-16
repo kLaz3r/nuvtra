@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { postViews } from "~/server/db/schema";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
+import { canViewAuthorContent } from "~/server/visibility";
 
 export async function POST(request: Request) {
   try {
@@ -9,6 +11,15 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "posts:view",
+      identifier: currentUser.id,
+      limit: 300,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
+
     const { postId } = (await request.json()) as { postId?: string };
     if (!postId) {
       return NextResponse.json(
@@ -23,8 +34,12 @@ export async function POST(request: Request) {
           eq(posts.moderationStatus, "visible"),
           isNull(posts.deletedAt),
         ),
+      columns: { id: true, authorId: true },
     });
-    if (!post) {
+    if (
+      !post ||
+      !(await canViewAuthorContent(currentUser.id, post.authorId))
+    ) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
     if (post.authorId === currentUser.id) {

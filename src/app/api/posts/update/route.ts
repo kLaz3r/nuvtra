@@ -2,17 +2,14 @@ import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { extractHashtags } from "~/lib/hashtags";
 import { extractMentions } from "~/lib/mentions";
+import { firstZodError, postUpdateSchema } from "~/lib/validation";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
+import { deleteManagedBlobs } from "~/server/blob-cleanup";
 import { notifyMentions } from "~/server/mentions";
+import { invalidateProfileCache } from "~/server/profiles";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
-
-type UpdatePostRequest = {
-  postId: string;
-  content: string;
-  image?: string | null;
-  mediaUrls?: string[] | null;
-};
 
 export async function POST(request: Request) {
   try {
@@ -20,28 +17,26 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "posts:update",
+      identifier: currentUser.id,
+      limit: 60,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
 
-    const body = (await request.json()) as UpdatePostRequest;
-    const content = body.content?.trim();
-    if (!body.postId || !content) {
+    const parsed = postUpdateSchema.safeParse(
+      await request.json().catch(() => null),
+    );
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Post ID and content are required" },
+        { error: firstZodError(parsed.error) },
         { status: 400 },
       );
     }
-    if (content.length > 5000) {
-      return NextResponse.json(
-        { error: "Post content must be 5000 characters or less" },
-        { status: 400 },
-      );
-    }
-    if (
-      body.image !== undefined &&
-      body.image !== null &&
-      !/^https?:\/\//.test(body.image)
-    ) {
-      return NextResponse.json({ error: "Invalid image URL" }, { status: 400 });
-    }
+    const body = parsed.data;
+    const content = body.content;
     const mediaUrls =
       body.mediaUrls !== undefined
         ? (body.mediaUrls ?? []).map((url) => url.trim()).filter(Boolean)
@@ -50,15 +45,6 @@ export async function POST(request: Request) {
             ? [body.image]
             : []
           : null;
-    if (mediaUrls && mediaUrls.length > 4) {
-      return NextResponse.json(
-        { error: "A post can include up to 4 media items" },
-        { status: 400 },
-      );
-    }
-    if (mediaUrls?.some((url) => !/^https?:\/\//.test(url))) {
-      return NextResponse.json({ error: "Invalid media URL" }, { status: 400 });
-    }
 
     const existing = await db.query.posts.findFirst({
       where: and(
@@ -88,6 +74,15 @@ export async function POST(request: Request) {
       })
       .where(eq(posts.id, body.postId))
       .returning();
+
+    if (mediaUrls !== null) {
+      const nextSet = new Set(mediaUrls);
+      const removed = [existing.imageUrl, ...existing.mediaUrls].filter(
+        (url): url is string => Boolean(url) && !nextSet.has(url!),
+      );
+      await deleteManagedBlobs(removed);
+    }
+    invalidateProfileCache();
 
     const newMentions = mentions.filter((m) => !existing.mentions.includes(m));
     await notifyMentions({
