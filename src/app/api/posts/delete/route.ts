@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
@@ -19,19 +19,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const deleted = await db
-      .delete(posts)
-      .where(and(eq(posts.id, postId), eq(posts.authorId, currentUser.id)))
+    const [deleted] = await db
+      .update(posts)
+      .set({ deletedAt: new Date() })
+      .where(
+        and(
+          eq(posts.id, postId),
+          eq(posts.authorId, currentUser.id),
+          isNull(posts.deletedAt),
+        ),
+      )
       .returning();
 
-    if (deleted.length === 0) {
+    if (!deleted) {
       return NextResponse.json(
         { error: "Post not found or not owned by you" },
         { status: 404 },
       );
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, deletedAt: deleted.deletedAt });
   } catch (error) {
     console.error("Error deleting post:", error);
     return NextResponse.json(

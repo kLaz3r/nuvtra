@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
@@ -7,6 +7,7 @@ import {
   posts,
   savedPosts,
 } from "~/server/db/schema";
+import { getBlockedUserIds } from "~/server/blocks";
 import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import { getUserFromRequest } from "~/server/session";
 
@@ -37,6 +38,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     await publishDueScheduledPosts();
+    const blockedIds = await getBlockedUserIds(currentUser.id);
 
     const { searchParams } = new URL(request.url);
     const limit = parseLimit(searchParams.get("limit"), 10, 30);
@@ -68,7 +70,12 @@ export async function GET(request: Request) {
       const conditions: SQL[] = [
         inArray(posts.authorId, followedIds),
         eq(posts.status, "published"),
+        eq(posts.moderationStatus, "visible"),
+        isNull(posts.deletedAt),
       ];
+      if (blockedIds.length > 0) {
+        conditions.push(notInArray(posts.authorId, blockedIds));
+      }
       if (cursor && cursorDate && typeof cursor.id === "string") {
         conditions.push(
           or(
@@ -160,7 +167,14 @@ export async function GET(request: Request) {
       )
     )`;
 
-    const forYouConditions: SQL[] = [eq(posts.status, "published")];
+    const forYouConditions: SQL[] = [
+      eq(posts.status, "published"),
+      eq(posts.moderationStatus, "visible"),
+      isNull(posts.deletedAt),
+    ];
+    if (blockedIds.length > 0) {
+      forYouConditions.push(notInArray(posts.authorId, blockedIds));
+    }
     if (cursor && cursorDate && typeof cursor.id === "string") {
       const cursorRelevance =
         typeof cursor.relevance === "number"

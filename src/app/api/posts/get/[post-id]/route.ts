@@ -32,6 +32,8 @@ export async function GET(request: Request, context: { params: Promise<{ "post-i
           },
         },
         comments: {
+          where: (comments, { eq }) =>
+            eq(comments.moderationStatus, "visible"),
           with: {
             author: {
               columns: {
@@ -53,7 +55,11 @@ export async function GET(request: Request, context: { params: Promise<{ "post-i
     if (!post) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
-    if (post.status !== "published" && post.author.id !== currentUser.id) {
+    if (
+      post.deletedAt ||
+      post.moderationStatus !== "visible" ||
+      (post.status !== "published" && post.author.id !== currentUser.id)
+    ) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 

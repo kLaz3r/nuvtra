@@ -1,8 +1,10 @@
-import { and, asc, eq, gt, ilike, or } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, isNull, notInArray, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
+import { getBlockedUserIds } from "~/server/blocks";
+import { getUserFromRequest } from "~/server/session";
 
 type UserCursor = { username?: unknown; id?: unknown };
 
@@ -23,8 +25,16 @@ export async function GET(request: Request) {
     const pattern = `%${escapeLike(searchQuery)}%`;
 
     const filters = [
+      isNull(users.deletedAt),
       or(ilike(users.username, pattern), ilike(users.bio, pattern))!,
     ];
+    const currentUser = await getUserFromRequest(request);
+    if (currentUser) {
+      const blockedIds = await getBlockedUserIds(currentUser.id);
+      if (blockedIds.length > 0) {
+        filters.push(notInArray(users.id, blockedIds));
+      }
+    }
 
     if (cursor) {
       if (

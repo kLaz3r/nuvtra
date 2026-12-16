@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { extractHashtags } from "~/lib/hashtags";
 import { extractMentions } from "~/lib/mentions";
@@ -64,6 +64,7 @@ export async function POST(request: Request) {
       where: and(
         eq(posts.id, body.postId),
         eq(posts.authorId, currentUser.id),
+        isNull(posts.deletedAt),
       ),
     });
     if (!existing) {

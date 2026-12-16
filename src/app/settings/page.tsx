@@ -19,6 +19,7 @@ type FormData = {
   avatar: string | null;
   location: string;
   bio: string;
+  isPrivate: boolean;
 };
 
 const SettingsPage = () => {
@@ -34,6 +35,7 @@ const SettingsPage = () => {
     location: "",
     bio: "",
     avatar: null,
+    isPrivate: false,
   });
   const [error, setError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -63,6 +65,7 @@ const SettingsPage = () => {
           location: string;
           bio: string;
           avatar: string;
+          isPrivate?: boolean;
           followedBy: User[];
           following: User[];
         };
@@ -75,6 +78,7 @@ const SettingsPage = () => {
           location: userData.location ?? "Romania",
           bio: userData.bio ?? "",
           avatar: userData.avatar ?? null,
+          isPrivate: userData.isPrivate ?? false,
         });
       } catch (error) {
         setError("Failed to fetch user data");
@@ -206,6 +210,19 @@ const SettingsPage = () => {
             />
           </div>
         </div>
+        <label className="flex w-full max-w-96 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={formData.isPrivate}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                isPrivate: e.target.checked,
+              }))
+            }
+          />
+          Profil privat (doar urmăritorii văd postările)
+        </label>
         <div className="mt-2 flex w-full max-w-96 items-center justify-end">
           <Button
             type="submit"

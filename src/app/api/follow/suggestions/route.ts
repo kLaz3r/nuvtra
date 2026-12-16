@@ -44,6 +44,11 @@ export async function GET(request: Request) {
           SELECT 1 FROM nuvtra_follow x
           WHERE x.follower_id = ${currentUser.id} AND x.following_id = u.id
         )
+        AND NOT EXISTS (
+          SELECT 1 FROM nuvtra_block b
+          WHERE (b.blocker_id = ${currentUser.id} AND b.blocked_id = u.id)
+             OR (b.blocker_id = u.id AND b.blocked_id = ${currentUser.id})
+        )
       ORDER BY mutual DESC, followers DESC, u.created_at DESC
       LIMIT ${limit}
     `);

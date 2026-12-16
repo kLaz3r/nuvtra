@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { messages } from "~/server/db/schema";
+import { isBlockedBetween } from "~/server/blocks";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
@@ -24,6 +25,12 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Cannot message yourself" },
         { status: 400 },
+      );
+    }
+    if (await isBlockedBetween(currentUser.id, recipientId)) {
+      return NextResponse.json(
+        { error: "Messaging is unavailable between these accounts" },
+        { status: 403 },
       );
     }
     if (text.length > 2000) {

@@ -57,6 +57,7 @@ export async function GET(request: Request) {
         (SELECT count(*)::int FROM nuvtra_saved_post s WHERE s.post_id = p.id) AS bookmarks
       FROM nuvtra_post p
       WHERE p.author_id = ${currentUser.id}
+        AND p.deleted_at IS NULL
       ORDER BY p.timestamp DESC
       LIMIT 50
     `);

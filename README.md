@@ -78,6 +78,8 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Rich media posts** — up to 4 images per post in a responsive gallery, stored in `media_urls` with validation.
 - **Drafts & scheduled posts** — save drafts or schedule future posts; drafts stay hidden from feeds/search/other users until published; due scheduled posts are published lazily when feeds/queries run.
 - **Post & profile view tracking** — deduplicated per viewer with `post_view` and `profile_view` tables powering creator analytics.
+- **Safety & moderation** — report and block tables/APIs, `moderation_status` on posts/comments with visibility filtering, soft deletion for posts and accounts, database content-length constraints, block-aware feed/suggestions/messaging, and private-profile toggle with content gating.
+- **Notification lifecycle** — unliking/unfollowing removes the corresponding notification so a later re-like/re-follow creates a fresh notification while partial unique indexes still prevent duplicates during an active relationship.
 - **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -246,6 +248,7 @@ erDiagram
 │   ├── 0002_feed_features.sql # Hashtags column, saved_post table, backfill
 │   ├── 0003_social_interactions.sql # Messages, stories, collections, mentions, verification
 │   ├── 0004_creator_experience.sql # Analytics views, pinned/media/status/scheduled posts
+│   ├── 0005_safety_moderation.sql # Reports, blocks, moderation, soft delete, privacy, length checks
 │   └── meta/                  # Drizzle migration metadata
 ├── docs/screenshots/          # README screenshots
 ├── e2e/app.spec.ts            # Playwright end-to-end tests
@@ -372,6 +375,8 @@ Neon/Vercel Postgres integrations also provide aliases such as `DATABASE_URL`, `
   - Check constraint preventing self-follows (`follower_id <> following_id`).
   - Partial unique indexes preventing duplicate LIKE and FOLLOW notifications.
   - B-tree indexes for post author/timestamp/cursor (`(timestamp, id)`), comment post/timestamp/cursor, like/follow lookup columns, notification recipient/unread state, and session user IDs.
+  - Database length/limit checks: post content 1–5000 chars + max 4 media items, comment 1–1000, message 1–2000, collection name 1–100, story caption ≤300, user username/email/bio/location limits, report reason/details limits; unique report per reporter/target, unique blocks, no self-blocks.
+  - Moderation status enum on posts/comments (`visible`/`pending`/`hidden`/`removed`), soft-delete timestamps for posts/accounts, and `users.is_private`.
 - Useful commands:
 
 ```bash
@@ -445,6 +450,9 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/collections/add` · `/api/collections/remove` · `/api/collections/delete` | Manage collection items/collections |
 | `GET` | `/api/collections/posts` | Cursor-paginated posts inside an owned collection |
 | `GET` | `/api/follow/suggestions` | Follow suggestions ranked by mutual follows and followers |
+| `POST` | `/api/reports` | Report a post, comment, or user (unique per reporter/target) |
+| `GET/POST` | `/api/blocks` | List blocks / block or unblock a user |
+| `POST` | `/api/users/delete` | Soft-delete current account and revoke sessions |
 | `GET` | `/api/posts/get/[post-id]` | Post detail with author, likes, and first 20 comments + `commentsNextCursor` |
 | `POST` | `/api/comments/create` | Comment on a post (trimmed, 1–1000 chars) |
 | `POST` | `/api/comments/delete` | Delete own comment |
@@ -482,6 +490,7 @@ Testing is split into three layers:
 - **Feed enhancements:** Following tab isolation, interest-based For You ranking/suggestion flag, saved-post save/unsave/list flow, trending hashtags, and feed E2E checks for tabs, save/share, and trending topics.
 - **Social interactions:** mention extraction/notifications, verification state in search results, direct-message unread/read-state flow, 24-hour story expiry + ownership, bookmarks collections CRUD/ownership, and follow suggestion exclusion rules.
 - **Creator experience:** rich media validation (≤4), draft visibility isolation, scheduled post validation/publish flow, pin ownership + single-pin rule, deduplicated post/profile view tracking and creator analytics response shape/growth data.
+- **Safety & moderation:** report uniqueness/self-block prevention, block filtering of feeds/suggestions/messages, unlike/re-like notification lifecycle, moderated content filtering, soft-deletion of posts/accounts, DB content-length constraints, and private profile setting persistence.
 
 ### Run locally
 
@@ -580,6 +589,8 @@ pnpm dlx vercel --prod
 - Direct messages use polling (4–5s intervals) rather than WebSockets/Realtime.
 - Scheduled posts are published lazily when feed/search/detail/creator queries run (no dedicated cron worker yet).
 - Analytics count unique viewers per post/profile (not raw repeat impressions).
+- Reports and moderation statuses are stored and enforced in queries, but there is no admin moderation dashboard yet; moderation status changes are currently made via database/admin tooling.
+- Soft-deleted accounts revoke sessions and cannot sign in again, but restoration and data-retention policies are manual.
 - Email verification, password reset, and OAuth providers are not implemented yet.
 - No automated tests or CI workflow yet.
 - Image uploads are limited to 4 MB and image content types.

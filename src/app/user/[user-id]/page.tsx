@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
-import { eq, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,13 +22,21 @@ export default async function UserProfile({
   const currentUser = await getCurrentUser();
 
   const user = await db.query.users.findFirst({
-    where: or(
-      eq(users.id, userIdSlug),
-      sql`lower(${users.username}) = ${userIdSlug.toLowerCase()}`,
+    where: and(
+      isNull(users.deletedAt),
+      or(
+        eq(users.id, userIdSlug),
+        sql`lower(${users.username}) = ${userIdSlug.toLowerCase()}`,
+      ),
     ),
     with: {
       posts: {
-        where: (posts, { eq }) => eq(posts.status, "published"),
+        where: (posts, { and, eq, isNull }) =>
+          and(
+            eq(posts.status, "published"),
+            eq(posts.moderationStatus, "visible"),
+            isNull(posts.deletedAt),
+          ),
       },
       comments: true,
       likes: true,
@@ -38,40 +46,56 @@ export default async function UserProfile({
       following: true,
     },
   });
-  console.log(user);
-
   if (!user) {
     notFound();
   }
 
+  const isFollowing = Boolean(
+    currentUser &&
+      user.followedBy.some((follow) => follow.followerId === currentUser.id),
+  );
+  const canViewContent =
+    !user.isPrivate || currentUser?.id === user.id || isFollowing;
+
   // Fetch follower details limited to 5 iterations
-  const limitedFollowedBy = user.followedBy.slice(0, 5);
+  const limitedFollowedBy = canViewContent ? user.followedBy.slice(0, 5) : [];
   const followerDetails = await Promise.all(
     limitedFollowedBy.map(async (follow) => {
       return await db.query.users.findFirst({
-        where: eq(users.id, follow.followerId),
+        where: and(
+          eq(users.id, follow.followerId),
+          isNull(users.deletedAt),
+        ),
       });
     }),
   );
 
   // Fetch following details limited to 5 iterations
-  const limitedFollowing = user.following.slice(0, 5);
+  const limitedFollowing = canViewContent ? user.following.slice(0, 5) : [];
   const followingDetails = await Promise.all(
     limitedFollowing.map(async (follow) => {
       return await db.query.users.findFirst({
-        where: eq(users.id, follow.followingId),
+        where: and(
+          eq(users.id, follow.followingId),
+          isNull(users.deletedAt),
+        ),
       });
     }),
   );
 
   // For each post (from user.posts array), re-fetch the full post info from the database
-  const orderedPosts = [...user.posts].sort(
-    (a, b) => Number(b.pinned) - Number(a.pinned),
-  );
+  const orderedPosts = canViewContent
+    ? [...user.posts].sort((a, b) => Number(b.pinned) - Number(a.pinned))
+    : [];
   const postsWithFullInfo = await Promise.all(
     orderedPosts.map(async (postSummary) => {
       const fullPost = await db.query.posts.findFirst({
-        where: eq(posts.id, postSummary.id),
+        where: and(
+          eq(posts.id, postSummary.id),
+          eq(posts.status, "published"),
+          eq(posts.moderationStatus, "visible"),
+          isNull(posts.deletedAt),
+        ),
         with: {
           // Fetch complete author details
           author: {
@@ -87,6 +111,8 @@ export default async function UserProfile({
           },
           // Also fetch comments with their authors
           comments: {
+            where: (comments, { eq }) =>
+              eq(comments.moderationStatus, "visible"),
             with: {
               author: {
                 columns: {
@@ -154,6 +180,11 @@ export default async function UserProfile({
               {user.username}
             </h1>
             {user.verified && <VerifiedBadge className="h-6 w-6" />}
+            {user.isPrivate && (
+              <span className="rounded-full border border-primary/40 px-2 py-0.5 text-xs text-text-muted">
+                Cont privat
+              </span>
+            )}
           </div>
           <h3 className="text-lg font-normal md:text-2xl">{user.location}</h3>
           <div className="flex w-full flex-wrap items-center justify-between gap-4">
@@ -271,6 +302,11 @@ export default async function UserProfile({
           </div>
         </div>
       </div>
+      {!canViewContent && (
+        <div className="mt-6 rounded-lg border border-primary/30 px-6 py-4 text-center text-text-muted">
+          Acest cont este privat. Urmărește-l pentru a-i vedea postările.
+        </div>
+      )}
       <div className="mt-9 flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-background px-2 py-6 text-text">
         {validPosts.map((post) =>
           post ? <Post key={post.id} post={post} /> : null,

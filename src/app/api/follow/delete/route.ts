@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
-import { follows } from "~/server/db/schema";
+import { follows, notifications } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(req: Request) {
@@ -26,6 +26,16 @@ export async function POST(req: Request) {
         and(
           eq(follows.followerId, followerId),
           eq(follows.followingId, followingId),
+        ),
+      );
+
+    await db
+      .delete(notifications)
+      .where(
+        and(
+          eq(notifications.type, "FOLLOW"),
+          eq(notifications.createdById, followerId),
+          eq(notifications.userId, followingId),
         ),
       );
 

@@ -22,7 +22,13 @@ export async function POST(req: Request) {
     }
 
     const post = await db.query.posts.findFirst({
-      where: (posts, { eq }) => eq(posts.id, postId),
+      where: (posts, { and, eq, isNull }) =>
+        and(
+          eq(posts.id, postId),
+          eq(posts.status, "published"),
+          eq(posts.moderationStatus, "visible"),
+          isNull(posts.deletedAt),
+        ),
       with: {
         author: true,
       },

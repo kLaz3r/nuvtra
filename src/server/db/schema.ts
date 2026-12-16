@@ -32,7 +32,26 @@ export const users = pgTable("user", {
     .default(sql`CURRENT_TIMESTAMP`)
     .notNull(),
   location: varchar("location", { length: 256 }),
-});
+  isPrivate: boolean("is_private").default(false).notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+}, (table) => ({
+  usernameLengthCheck: check(
+    "nuvtra_user_username_length_check",
+    sql`char_length(${table.username}) BETWEEN 1 AND 256`,
+  ),
+  emailLengthCheck: check(
+    "nuvtra_user_email_length_check",
+    sql`char_length(${table.email}) BETWEEN 3 AND 256`,
+  ),
+  bioLengthCheck: check(
+    "nuvtra_user_bio_length_check",
+    sql`${table.bio} IS NULL OR char_length(${table.bio}) <= 500`,
+  ),
+  locationLengthCheck: check(
+    "nuvtra_user_location_length_check",
+    sql`${table.location} IS NULL OR char_length(${table.location}) <= 256`,
+  ),
+}));
 
 export const sessions = pgTable("session", {
   id: varchar("id", { length: 256 }).primaryKey().notNull(),
@@ -92,6 +111,25 @@ export const verifications = pgTable("verification", {
     .notNull(),
 });
 
+export const moderationStatusEnum = pgEnum("moderation_status", [
+  "visible",
+  "pending",
+  "hidden",
+  "removed",
+]);
+
+export const reportStatusEnum = pgEnum("report_status", [
+  "open",
+  "reviewed",
+  "dismissed",
+]);
+
+export const reportTargetTypeEnum = pgEnum("report_target_type", [
+  "POST",
+  "COMMENT",
+  "USER",
+]);
+
 export const postStatusEnum = pgEnum("post_status", [
   "published",
   "draft",
@@ -112,6 +150,10 @@ export const posts = pgTable("post", {
   pinned: boolean("pinned").default(false).notNull(),
   status: postStatusEnum("status").default("published").notNull(),
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+  moderationStatus: moderationStatusEnum("moderation_status")
+    .default("visible")
+    .notNull(),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
   hashtags: text("hashtags")
     .array()
     .default(sql`ARRAY[]::text[]`)
@@ -132,6 +174,18 @@ export const posts = pgTable("post", {
   cursorIdx: index("nuvtra_post_timestamp_id_idx").on(
     table.timestamp,
     table.id,
+  ),
+  contentLengthCheck: check(
+    "nuvtra_post_content_length_check",
+    sql`char_length(${table.content}) BETWEEN 1 AND 5000`,
+  ),
+  mediaLimitCheck: check(
+    "nuvtra_post_media_limit_check",
+    sql`cardinality(${table.mediaUrls}) <= 4`,
+  ),
+  moderationIdx: index("nuvtra_post_moderation_idx").on(
+    table.moderationStatus,
+    table.deletedAt,
   ),
 }));
 
@@ -154,8 +208,19 @@ export const comments = pgTable("comment", {
     .array()
     .default(sql`ARRAY[]::text[]`)
     .notNull(),
+  moderationStatus: moderationStatusEnum("moderation_status")
+    .default("visible")
+    .notNull(),
 }, (table) => ({
   postIdIdx: index("nuvtra_comment_post_id_idx").on(table.postId),
+  contentLengthCheck: check(
+    "nuvtra_comment_content_length_check",
+    sql`char_length(${table.content}) BETWEEN 1 AND 1000`,
+  ),
+  moderationIdx: index("nuvtra_comment_moderation_idx").on(
+    table.moderationStatus,
+    table.postId,
+  ),
   timestampIdx: index("nuvtra_comment_timestamp_idx").on(table.timestamp),
   postCursorIdx: index("nuvtra_comment_post_timestamp_id_idx").on(
     table.postId,
@@ -323,6 +388,72 @@ export const profileViews = pgTable("profile_view", {
   ),
 }));
 
+export const reports = pgTable("report", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  reporterId: varchar("reporter_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  targetType: reportTargetTypeEnum("target_type").notNull(),
+  targetId: varchar("target_id", { length: 256 }).notNull(),
+  reason: varchar("reason", { length: 100 }).notNull(),
+  details: text("details"),
+  status: reportStatusEnum("status").default("open").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  reporterTargetUnique: uniqueIndex("nuvtra_report_reporter_target_unique").on(
+    table.reporterId,
+    table.targetType,
+    table.targetId,
+  ),
+  targetIdx: index("nuvtra_report_target_idx").on(
+    table.targetType,
+    table.targetId,
+  ),
+  statusIdx: index("nuvtra_report_status_idx").on(
+    table.status,
+    table.createdAt,
+  ),
+  reasonLengthCheck: check(
+    "nuvtra_report_reason_length_check",
+    sql`char_length(${table.reason}) BETWEEN 1 AND 100`,
+  ),
+  detailsLengthCheck: check(
+    "nuvtra_report_details_length_check",
+    sql`${table.details} IS NULL OR char_length(${table.details}) <= 1000`,
+  ),
+}));
+
+export const blocks = pgTable("block", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  blockerId: varchar("blocker_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  blockedId: varchar("blocked_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  blockerBlockedUnique: uniqueIndex(
+    "nuvtra_block_blocker_blocked_unique",
+  ).on(table.blockerId, table.blockedId),
+  blockerIdIdx: index("nuvtra_block_blocker_id_idx").on(table.blockerId),
+  blockedIdIdx: index("nuvtra_block_blocked_id_idx").on(table.blockedId),
+  noSelfBlock: check(
+    "nuvtra_block_no_self_check",
+    sql`${table.blockerId} <> ${table.blockedId}`,
+  ),
+}));
+
 export const messages = pgTable("message", {
   id: uuid("id")
     .primaryKey()
@@ -349,6 +480,10 @@ export const messages = pgTable("message", {
     table.recipientId,
     table.readAt,
   ),
+  contentLengthCheck: check(
+    "nuvtra_message_content_length_check",
+    sql`char_length(${table.content}) BETWEEN 1 AND 2000`,
+  ),
 }));
 
 export const stories = pgTable("story", {
@@ -368,6 +503,10 @@ export const stories = pgTable("story", {
 }, (table) => ({
   authorIdIdx: index("nuvtra_story_author_id_idx").on(table.authorId),
   expiresAtIdx: index("nuvtra_story_expires_at_idx").on(table.expiresAt),
+  captionLengthCheck: check(
+    "nuvtra_story_caption_length_check",
+    sql`${table.caption} IS NULL OR char_length(${table.caption}) <= 300`,
+  ),
 }));
 
 export const collections = pgTable("collection", {
@@ -388,6 +527,10 @@ export const collections = pgTable("collection", {
     table.name,
   ),
   userIdIdx: index("nuvtra_collection_user_id_idx").on(table.userId),
+  nameLengthCheck: check(
+    "nuvtra_collection_name_length_check",
+    sql`char_length(${table.name}) BETWEEN 1 AND 100`,
+  ),
 }));
 
 export const collectionPosts = pgTable("collection_post", {
@@ -556,5 +699,25 @@ export const collectionPostsRelations = relations(collectionPosts, ({ one }) => 
   post: one(posts, {
     fields: [collectionPosts.postId],
     references: [posts.id],
+  }),
+}));
+
+export const blocksRelations = relations(blocks, ({ one }) => ({
+  blocker: one(users, {
+    fields: [blocks.blockerId],
+    references: [users.id],
+    relationName: "blocker",
+  }),
+  blocked: one(users, {
+    fields: [blocks.blockedId],
+    references: [users.id],
+    relationName: "blocked",
+  }),
+}));
+
+export const reportsRelations = relations(reports, ({ one }) => ({
+  reporter: one(users, {
+    fields: [reports.reporterId],
+    references: [users.id],
   }),
 }));

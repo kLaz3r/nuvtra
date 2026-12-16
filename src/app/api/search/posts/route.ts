@@ -1,9 +1,11 @@
-import { and, desc, eq, ilike, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { posts, users } from "~/server/db/schema";
+import { getBlockedUserIds } from "~/server/blocks";
 import { publishDueScheduledPosts } from "~/server/publish-scheduled";
+import { getUserFromRequest } from "~/server/session";
 
 type PostCursor = { timestamp?: unknown; id?: unknown };
 
@@ -26,6 +28,8 @@ export async function GET(request: Request) {
 
     const filters = [
       eq(posts.status, "published"),
+      eq(posts.moderationStatus, "visible"),
+      isNull(posts.deletedAt),
       or(
         ilike(posts.content, pattern),
         sql`EXISTS (
@@ -35,6 +39,14 @@ export async function GET(request: Request) {
         )`,
       )!,
     ];
+
+    const currentUser = await getUserFromRequest(request);
+    if (currentUser) {
+      const blockedIds = await getBlockedUserIds(currentUser.id);
+      if (blockedIds.length > 0) {
+        filters.push(notInArray(posts.authorId, blockedIds));
+      }
+    }
 
     if (cursor) {
       if (

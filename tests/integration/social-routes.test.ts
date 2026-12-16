@@ -109,10 +109,10 @@ describe("post routes", () => {
       jsonRequest("/api/posts/delete", { postId: created.post.id }),
     );
     expect(deleted.status).toBe(200);
-    const gone = await db.query.posts.findFirst({
+    const softDeleted = await db.query.posts.findFirst({
       where: eq(posts.id, created.post.id),
     });
-    expect(gone).toBeUndefined();
+    expect(softDeleted?.deletedAt).toBeInstanceOf(Date);
   });
 
   it("paginates posts with cursor without returning everything at once", async () => {

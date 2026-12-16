@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
-import { likes } from "~/server/db/schema";
+import { likes, notifications } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(req: Request) {
@@ -24,6 +24,16 @@ export async function POST(req: Request) {
     await db
       .delete(likes)
       .where(and(eq(likes.userId, userId), eq(likes.postId, postId)));
+
+    await db
+      .delete(notifications)
+      .where(
+        and(
+          eq(notifications.type, "LIKE"),
+          eq(notifications.createdById, userId),
+          eq(notifications.postId, postId),
+        ),
+      );
 
     return NextResponse.json({ success: true });
   } catch (error) {

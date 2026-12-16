@@ -11,6 +11,7 @@ type UserData = {
   bio?: string | null;
   avatar?: string | null;
   location?: string | null;
+  isPrivate?: boolean;
 };
 
 export async function POST(request: Request) {
@@ -38,6 +39,9 @@ export async function POST(request: Request) {
         bio: userData.bio ?? null,
         avatar: userData.avatar ?? null,
         location: userData.location ?? null,
+        ...(userData.isPrivate !== undefined
+          ? { isPrivate: Boolean(userData.isPrivate) }
+          : {}),
         updatedAt: new Date(),
       })
       .where(eq(users.id, currentUser.id))

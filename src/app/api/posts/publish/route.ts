@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
@@ -19,7 +19,11 @@ export async function POST(request: Request) {
       );
     }
     const existing = await db.query.posts.findFirst({
-      where: and(eq(posts.id, postId), eq(posts.authorId, currentUser.id)),
+      where: and(
+        eq(posts.id, postId),
+        eq(posts.authorId, currentUser.id),
+        isNull(posts.deletedAt),
+      ),
     });
     if (!existing) {
       return NextResponse.json(

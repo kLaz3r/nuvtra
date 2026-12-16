@@ -25,7 +25,10 @@ export async function GET(request: Request) {
     const limit = parseLimit(searchParams.get("limit"), 20, 50);
     const cursor = decodeCursor<CommentCursor>(searchParams.get("cursor"));
 
-    const conditions = [eq(comments.postId, postId)];
+    const conditions = [
+      eq(comments.postId, postId),
+      eq(comments.moderationStatus, "visible"),
+    ];
     if (cursor) {
       if (
         typeof cursor.timestamp !== "string" ||

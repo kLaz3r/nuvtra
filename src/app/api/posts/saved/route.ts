@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
@@ -62,6 +62,8 @@ export async function GET(request: Request) {
       where: and(
         inArray(posts.id, postIds),
         eq(posts.status, "published"),
+        eq(posts.moderationStatus, "visible"),
+        isNull(posts.deletedAt),
       ),
       with: {
         author: true,
