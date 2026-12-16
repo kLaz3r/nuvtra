@@ -90,7 +90,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
-      - run: pnpm test:e2e:install -- --with-deps
+      - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
 
   build:

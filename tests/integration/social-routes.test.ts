@@ -354,6 +354,14 @@ describe("feed feature routes", () => {
     };
     expect(created.post.hashtags).toEqual(["travel", "food"]);
 
+    const secondRes = await createPost(
+      jsonRequest("/api/posts/create", {
+        bodyText: "Second travel post #travel",
+        image: null,
+      }),
+    );
+    expect(secondRes.status).toBe(200);
+
     asUser(userA);
     await createFollow(
       jsonRequest("/api/follow/create", { followingId: userB.id }),
