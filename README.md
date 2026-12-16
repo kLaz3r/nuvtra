@@ -80,10 +80,10 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Post & profile view tracking** — deduplicated per viewer with `post_view` and `profile_view` tables powering creator analytics.
 - **Safety & moderation** — report and block tables/APIs, `moderation_status` on posts/comments with visibility filtering, soft deletion for posts and accounts, database content-length constraints, block-aware feed/suggestions/messaging, and private-profile toggle with content gating.
 - **Notification lifecycle** — unliking/unfollowing removes the corresponding notification so a later re-like/re-follow creates a fresh notification while partial unique indexes still prevent duplicates during an active relationship.
-- **Admin Dashboard** — role-protected `/admin` dashboard with platform stats, report queue actions (review/dismiss/hide/restore content), user management (verify/unverify, promote/demote, soft-delete/restore), and navbar shortcut for admins.
+- **Admin Dashboard** — role-protected `/admin` dashboard with platform stats, report queue actions (review/dismiss/hide/restore content), user management (verify/unverify, promote/demote, soft-delete/restore), DB query monitor, and navbar shortcut for admins.
 - **Security hardening** — database-backed rate limiting for sign-in/sign-up/comments/post creation/uploads, same-origin CSRF checks on mutating API requests, magic-byte image validation on server-side uploads, server-side authorization audit, session-token stripping from auth API responses, and account data export + deletion controls in Settings.
 - **Performance & monitoring** — 60s cached public profiles (`unstable_cache`), optimized Next.js image delivery (AVIF/WebP, long cache TTL, responsive `sizes`, lazy avatars), reduced feed queries (single comment-count aggregation instead of nested comment payloads, no profile query on feed mount, view tracking only on post detail), admin database query monitor (normalized query shapes, no params), and loading skeletons + error boundaries across routes.
-- **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
+- **Posts** — create, edit, and soft-delete multi-image posts (up to 4 images); server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
 - **Following** — follow/unfollow with unique relationship constraints, self-follow prevention (API + DB check constraint), and indexed relationship columns.
@@ -107,8 +107,8 @@ flowchart LR
         Middleware["Middleware<br/>cookie gate"]
         NextApp["Next.js App Router<br/>Server Components + Route Handlers"]
         AuthAPI["Better Auth<br/>/api/auth/[...all]"]
-        UploadAPI["Upload token route<br/>/api/upload"]
-        Logic["Feature APIs<br/>posts · comments · likes · follows · notifications"]
+        UploadAPI["Server upload API<br/>/api/upload (auth + magic-byte validation)"]
+        Logic["Feature APIs<br/>posts · comments · likes · follows · notifications · creator · admin"]
     end
 
     subgraph Data["Managed services"]
@@ -122,8 +122,8 @@ flowchart LR
     NextApp --> Logic
     AuthAPI -->|sessions, accounts, users| DB
     Logic -->|Drizzle ORM| DB
-    UploadAPI -->|issues client upload tokens| Browser
-    Browser -->|direct public upload| Blob
+    Browser -->|multipart upload| UploadAPI
+    UploadAPI -->|validated server put| Blob
     Logic -->|saves blob URL| DB
     NextApp -->|renders images from| Blob
 ```
@@ -163,6 +163,18 @@ erDiagram
     nuvtra_post ||--o{ nuvtra_comment : has
     nuvtra_post ||--o{ nuvtra_like : has
     nuvtra_user ||--o{ nuvtra_notification : receives
+    nuvtra_user ||--o{ nuvtra_saved_post : saves
+    nuvtra_user ||--o{ nuvtra_collection : owns
+    nuvtra_user ||--o{ nuvtra_story : posts
+    nuvtra_user ||--o{ nuvtra_message : sends
+    nuvtra_user ||--o{ nuvtra_report : files
+    nuvtra_user ||--o{ nuvtra_block : blocks
+    nuvtra_user ||--o{ nuvtra_post_view : views
+    nuvtra_user ||--o{ nuvtra_profile_view : views
+    nuvtra_collection ||--o{ nuvtra_collection_post : contains
+    nuvtra_post ||--o{ nuvtra_saved_post : saved_as
+    nuvtra_post ||--o{ nuvtra_collection_post : collected_as
+    nuvtra_post ||--o{ nuvtra_post_view : viewed_as
 
     nuvtra_user {
         varchar id PK
@@ -170,23 +182,36 @@ erDiagram
         varchar username UK
         varchar email UK
         boolean email_verified
-        varchar image
+        boolean verified
+        boolean is_private
+        varchar role
         varchar avatar
         text bio
         varchar location
         timestamp created_at
         timestamp updated_at
+        timestamp deleted_at
     }
     nuvtra_post {
         uuid id PK
         text content
         varchar image_url
+        text[] media_urls
+        text[] hashtags
+        text[] mentions
+        post_status status
+        timestamp scheduled_at
+        boolean pinned
+        moderation_status moderation_status
         varchar author_id FK
         timestamp timestamp
+        timestamp deleted_at
     }
     nuvtra_comment {
         uuid id PK
         text content
+        text[] mentions
+        moderation_status moderation_status
         uuid post_id FK
         varchar author_id FK
     }
@@ -221,6 +246,53 @@ erDiagram
         text provider_id
         text password
     }
+    nuvtra_saved_post {
+        uuid id PK
+        varchar user_id FK
+        uuid post_id FK
+    }
+    nuvtra_collection {
+        uuid id PK
+        varchar user_id FK
+        varchar name
+    }
+    nuvtra_collection_post {
+        uuid id PK
+        uuid collection_id FK
+        uuid post_id FK
+    }
+    nuvtra_story {
+        uuid id PK
+        varchar author_id FK
+        varchar image_url
+        text caption
+        timestamp expires_at
+    }
+    nuvtra_message {
+        uuid id PK
+        varchar sender_id FK
+        varchar recipient_id FK
+        text content
+        timestamp read_at
+    }
+    nuvtra_report {
+        uuid id PK
+        varchar reporter_id FK
+        report_target_type target_type
+        varchar target_id
+        varchar reason
+        report_status status
+    }
+    nuvtra_block {
+        uuid id PK
+        varchar blocker_id FK
+        varchar blocked_id FK
+    }
+    nuvtra_rate_limit {
+        varchar key PK
+        integer count
+        timestamp window_start
+    }
 ```
 
 ---
@@ -244,64 +316,69 @@ erDiagram
 
 ```text
 .
-├── .github/workflows/ci.yml   # Lint, typecheck, Vitest and Playwright CI jobs
+├── .github/workflows/ci.yml      # unit · integration · e2e · build · gated deploy
 ├── drizzle/
-│   ├── 0000_init.sql          # Complete schema (idempotent, fresh + upgrade)
-│   ├── 0001_db_hardening.sql  # Constraints and indexes
-│   ├── 0002_feed_features.sql # Hashtags column, saved_post table, backfill
+│   ├── 0000_init.sql             # Idempotent base schema (fresh + pre-auth upgrade)
+│   ├── 0001_db_hardening.sql     # Constraints and indexes
+│   ├── 0002_feed_features.sql    # Hashtags, saved posts
 │   ├── 0003_social_interactions.sql # Messages, stories, collections, mentions, verification
-│   ├── 0004_creator_experience.sql # Analytics views, pinned/media/status/scheduled posts
-│   ├── 0005_safety_moderation.sql # Reports, blocks, moderation, soft delete, privacy, length checks
-│   ├── 0006_admin_role.sql    # User role column (user/admin) + check constraint
-│   ├── 0007_rate_limits.sql   # Database-backed rate limit buckets
-│   └── meta/                  # Drizzle migration metadata
-├── docs/screenshots/          # README screenshots
-├── e2e/app.spec.ts            # Playwright end-to-end tests
+│   ├── 0004_creator_experience.sql  # Analytics views, pinned/media/status/scheduled posts
+│   ├── 0005_safety_moderation.sql   # Reports, blocks, moderation, soft delete, privacy, checks
+│   ├── 0006_admin_role.sql       # user/admin role + check constraint
+│   ├── 0007_rate_limits.sql      # Database-backed rate limit buckets
+│   └── meta/                     # Drizzle migration metadata
+├── docs/screenshots/             # README screenshots
+├── e2e/app.spec.ts               # Playwright end-to-end tests
+├── scripts/vercel-ignore-build.mjs # Deployment gate based on required CI checks
 ├── tests/
-│   ├── setup.ts               # Env loading + jest-dom setup
-│   ├── unit/                  # Vitest, RTL and helper unit tests
-│   └── integration/           # Route handler + PostgreSQL integration tests
-├── vitest.config.ts           # Vitest configuration
-├── playwright.config.ts       # Playwright configuration
-├── public/                    # Static assets, service worker
+│   ├── setup.ts                  # Env loading + jest-dom setup
+│   ├── unit/                     # Vitest, RTL and helper unit tests
+│   └── integration/              # Route handler + PostgreSQL integration tests
+├── vitest.config.ts
+├── playwright.config.ts
+├── public/
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── auth/[...all]/ # Better Auth handler
-│   │   │   ├── upload/        # Authenticated Vercel Blob token route
-│   │   │   ├── posts/         # Create / list / detail
-│   │   │   ├── comments/      # Create comment
-│   │   │   ├── like/          # Like / unlike
-│   │   │   ├── follow/        # Follow / unfollow / check
-│   │   │   ├── notifications/ # List / mark read
-│   │   │   ├── search/        # Search posts / users
-│   │   │   └── users/         # Get / update profile
-│   │   ├── feed/              # Authenticated feed with tabs, stories, trending, suggestions
-│   ├── messages/          # Direct messaging UI
-│   ├── admin/             # Admin dashboard (reports, moderation, users)
-│   ├── creator/           # Creator Studio analytics + post management
-│   ├── saved/             # Saved posts + collections
-│   │   ├── post/[post-id]/    # Post detail + comments
-│   │   ├── user/[user-id]/    # Profiles, followers, following
-│   │   ├── search/            # Search page
-│   │   ├── settings/          # Profile settings
-│   │   ├── sign-in/           # Email/password sign-in
-│   │   ├── sign-up/           # Registration
-│   │   └── layout.tsx         # Root layout / providers
-│   ├── components/            # UI + feature components
+│   │   │   ├── admin/            # Overview, moderation, reports, users, db-monitor
+│   │   │   ├── auth/[...all]/    # Better Auth handler + rate limit + token sanitization
+│   │   │   ├── blocks/           # Block list / block / unblock
+│   │   │   ├── collections/      # Collections CRUD + posts
+│   │   │   ├── comments/         # Create / delete / paginated list
+│   │   │   ├── creator/          # Creator analytics
+│   │   │   ├── follow/           # Follow / unfollow / check / suggestions
+│   │   │   ├── followers/ · following/ # Follower/following lists (auth)
+│   │   │   ├── like/             # Like / unlike
+│   │   │   ├── messages/         # Send / thread / conversations
+│   │   │   ├── notifications/    # List / mark one / mark all read
+│   │   │   ├── posts/            # Create, update, delete, feed, detail, pin, publish, save, saved, trending, view
+│   │   │   ├── profile/          # Profile view tracking
+│   │   │   ├── reports/          # Report content/users
+│   │   │   ├── search/           # Users / posts search
+│   │   │   ├── stories/          # 24h stories list/create/delete
+│   │   │   ├── upload/           # Server-side validated upload to Vercel Blob
+│   │   │   └── users/            # Get, update, soft-delete, export
+│   │   ├── admin/ · creator/ · messages/ · saved/ · feed/ · post/[post-id]/ · user/[user-id]/ · search/ · settings/ · sign-in/ · sign-up/
+│   │   ├── loading.tsx · error.tsx # Skeleton + error boundary UX
+│   │   └── layout.tsx
+│   ├── components/               # UI + feature components (Post, PostActions, StoriesBar, Admin…)
 │   ├── lib/
-│   │   ├── auth-client.ts     # Better Auth React client
+│   │   ├── auth-client.ts        # Better Auth React client
+│   │   ├── cursor.ts · hashtags.ts · mentions.ts · upload.ts · db-errors.ts
 │   │   └── utils.ts
 │   ├── server/
-│   │   ├── auth.ts            # Better Auth server instance
-│   │   ├── session.ts         # Session helpers for RSC/routes
+│   │   ├── auth.ts               # Better Auth server instance
+│   │   ├── session.ts · admin.ts · blocks.ts · mentions.ts · rate-limit.ts
+│   │   ├── profiles.ts           # Cached public profiles
+│   │   ├── post-stats.ts         # Aggregated comment counts
+│   │   ├── publish-scheduled.ts  # Lazy scheduled post publishing
 │   │   └── db/
-│   │       ├── index.ts       # Drizzle + postgres connection
-│   │       └── schema.ts      # Tables, enums, relations
-│   ├── env.js                 # Runtime env validation
-│   └── middleware.ts          # Redirects unauthenticated page visits
+│   │       ├── index.ts · monitor.ts · schema.ts
+│   ├── env.js
+│   └── middleware.ts             # Auth redirects + same-origin CSRF guard
 ├── drizzle.config.ts
 ├── package.json
+├── LICENSE (MIT)
 └── README.md
 ```
 
@@ -364,8 +441,8 @@ Validated in [`src/env.js`](./src/env.js).
 | `BETTER_AUTH_SECRET` | Yes | Secret used to sign Better Auth tokens/cookies. At least 32 characters. Generate with `openssl rand -base64 32`. |
 | `BLOB_READ_WRITE_TOKEN` | Yes | Vercel Blob read/write token. Added automatically when a Blob store is connected to the Vercel project. |
 | `BETTER_AUTH_URL` | No (recommended) | Public base URL used by Better Auth (e.g. `http://localhost:3000`, `https://nuvtra.vercel.app`). When omitted, falls back to `VERCEL_URL` or localhost. |
-| `NEXT_PUBLIC_SITE_URL` | No (recommended) | Public site base URL used by the server-side search page fetch (e.g. `https://nuvtra.vercel.app`). |
 | `NODE_ENV` | No | `development`, `test`, or `production` (defaults to `development`). |
+| `DB_MONITOR_LOG` | No | Set to `true` to emit structured normalized DB query logs (no parameters). |
 
 Neon/Vercel Postgres integrations also provide aliases such as `DATABASE_URL`, `PGHOST`, `PGUSER`, etc. The app reads `POSTGRES_URL` directly; these additional variables can remain in the environment.
 
@@ -432,7 +509,7 @@ All mutating routes authenticate the request server-side via Better Auth session
 | Method | Route | Purpose |
 | --- | --- | --- |
 | `GET/POST` | `/api/auth/[...all]` | Better Auth endpoints (sign-up, sign-in, sign-out, session) |
-| `POST` | `/api/upload` | Issue authenticated Vercel Blob client upload token (images ≤ 4 MB) |
+| `POST` | `/api/upload` | Authenticated multipart image upload; validates MIME, size ≤ 4 MB and magic bytes before server-side Vercel Blob `put` |
 | `POST` | `/api/users/get` | Fetch user profile + relations (authenticated) |
 | `POST` | `/api/users/update` | Update current user's profile |
 | `POST` | `/api/posts/create` | Create post; accepts `mediaUrls` (≤4), `status` (`published`/`draft`/`scheduled`) and `scheduledAt` |
@@ -442,7 +519,7 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/profile/view` | Record deduplicated profile view (skips self) |
 | `GET` | `/api/creator/analytics` | Creator totals, per-post metrics and 14-day audience growth |
 | `POST` | `/api/posts/update` | Edit own post content (ownership enforced) |
-| `POST` | `/api/posts/delete` | Delete own post (cascades comments/likes/notifications) |
+| `POST` | `/api/posts/delete` | Soft-delete own post (sets `deleted_at`, excluded from feeds/search/profiles) |
 | `GET` | `/api/posts/get` | Cursor-paginated feed: `?tab=for-you\|following&limit=10&cursor=...` → `{ posts, nextCursor }` |
 | `GET` | `/api/posts/saved` | Cursor-paginated saved posts for current user |
 | `POST` | `/api/posts/save` · `/api/posts/unsave` | Save or unsave a post (unique per user/post) |
@@ -474,6 +551,7 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `GET` | `/api/follow/check` | Check whether current user follows a user |
 | `POST` | `/api/notifications/get` · `/api/notifications/mark-read` · `/api/notifications/mark-all-read` | List unread notifications / mark one or all read |
 | `GET` | `/api/search/users` · `/api/search/posts` | Search users/posts with `ILIKE` and cursor pagination → `{ users/posts, nextCursor }` |
+| `GET/POST` | `/api/followers/get` · `/api/following/get` | Authenticated follower/following lists (private cache headers) |
 
 ---
 
@@ -514,7 +592,7 @@ Integration tests talk to a PostgreSQL database using `POSTGRES_URL` and clean u
 
 ```bash
 # 1. Ensure .env exists with POSTGRES_URL, BETTER_AUTH_SECRET,
-#    BETTER_AUTH_URL, NEXT_PUBLIC_SITE_URL, BLOB_READ_WRITE_TOKEN
+#    BETTER_AUTH_URL, BLOB_READ_WRITE_TOKEN
 pnpm db:migrate
 
 # 2. Unit + UI tests (no database required)
@@ -560,7 +638,7 @@ pnpm build          # production build verification
 
 ### Security notes
 
-- **Rate limiting:** login (`20 / 15 min` per IP+email), registration (`10 / hour` per IP), post creation (`20 / hour` per user), comment creation (`30 / 10 min` per user), uploads (`60 / hour` per user), stored atomically in `nuvtra_rate_limit`. Limiter failures fail closed (`503`).
+- **Rate limiting:** login (`20 / 15 min` per IP+email), registration (`10 / hour` per submitted IP+email), post creation (`20 / hour` per user), comment creation (`30 / 10 min` per user), uploads (`60 / hour` per user), stored atomically in `nuvtra_rate_limit`. Limiter failures fail closed (`503`).
 - **CSRF:** middleware rejects mutating `/api/*` requests with a mismatched `Origin` or `Sec-Fetch-Site: cross-site`; Better Auth also validates trusted origins.
 - **Authorization:** every mutation route derives identity from the Better Auth session and verifies resource ownership; admin routes additionally require `role = 'admin'`.
 - **Tokens:** Better Auth JSON responses are sanitized through `/api/auth/[...all]` to strip top-level `token` and `session.token`; session cookies remain `HttpOnly` and data export excludes accounts/sessions/password hashes.
@@ -605,8 +683,7 @@ pnpm dlx vercel login
 pnpm dlx vercel link --project nuvtra
 
 # 3. Ensure env vars exist for Production/Preview/Development:
-#    POSTGRES_URL, BETTER_AUTH_SECRET, BLOB_READ_WRITE_TOKEN,
-#    BETTER_AUTH_URL, NEXT_PUBLIC_SITE_URL
+#    POSTGRES_URL, BETTER_AUTH_SECRET, BLOB_READ_WRITE_TOKEN, BETTER_AUTH_URL
 
 # 4. Deploy to production
 pnpm dlx vercel --prod
@@ -617,15 +694,16 @@ pnpm dlx vercel --prod
 - `POSTGRES_URL` — Neon/Vercel Postgres pooled connection string.
 - `BETTER_AUTH_SECRET` — random secret ≥ 32 chars (mark as secret).
 - `BETTER_AUTH_URL` — production URL, e.g. `https://nuvtra.vercel.app`.
-- `NEXT_PUBLIC_SITE_URL` — same production URL.
 - `BLOB_READ_WRITE_TOKEN` — added automatically by connecting a Blob store.
+- `GITHUB_TOKEN` — Vercel secret used only by the Ignore Build Step gate to read CI check runs.
+- GitHub Actions repository secret `VERCEL_DEPLOY_HOOK_URL` — triggered only by the gated `deploy` job.
 
 ---
 
 ## Known Limitations & Roadmap
 
 - UI copy is in Romanian only.
-- User verification is a database-managed flag (`nuvtra_user.verified`) with no admin UI or request workflow yet.
+- User verification is managed by admins in `/admin` (no self-service verification request workflow yet).
 - Stories have a 24-hour expiry filter and cleanup is lazy (expired rows are filtered at query time; no scheduled purge job).
 - Direct messages use polling (4–5s intervals) rather than WebSockets/Realtime.
 - Scheduled posts are published lazily when feed/search/detail/creator queries run (no dedicated cron worker yet).
@@ -635,11 +713,11 @@ pnpm dlx vercel --prod
 - Admin access is controlled by `users.role` (`user` / `admin`). The existing project owner account was promoted to admin; additional admins can be promoted from `/admin` or via SQL.
 - Soft-deleted accounts revoke sessions and cannot sign in again; admins can restore them from `/admin`, though data-retention policies remain manual.
 - Email verification, password reset, and OAuth providers are not implemented yet.
-- No automated tests or CI workflow yet.
-- Image uploads are limited to 4 MB and image content types.
+- Image uploads are limited to 4 MB and JPEG/PNG/GIF/WebP; video/audio uploads are not supported.
 - Notifications are in-app only (no email/push delivery).
-- Search is a simple case-insensitive `LIKE` query; not full-text search.
-- Deleting a user cascades to all of their posts, comments, likes, follows, and notifications.
+- Search uses case-insensitive `ILIKE` queries; not full-text search.
+- Posts and accounts use soft deletion (`deleted_at`); admin restoration for posts is via moderation status, while account restoration is available in `/admin`.
+- Automated tests cover API/UI/E2E critical flows but not full branch coverage.
 
 ---
 
