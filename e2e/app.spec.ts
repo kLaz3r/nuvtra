@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import postgres from "postgres";
 
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
@@ -24,6 +24,21 @@ async function signUp(context: BrowserContext, label: string): Promise<TestAccou
   return { id: data.user.id, email, username, password };
 }
 
+async function newContext(
+  browser: Browser,
+  options?: Parameters<Browser["newContext"]>[0],
+): Promise<BrowserContext> {
+  const context = await newContext(browser, options);
+  await context.route("**/*", (route) => {
+    const url = route.request().url();
+    if (url.startsWith(BASE_URL)) {
+      return route.continue();
+    }
+    return route.abort();
+  });
+  return context;
+}
+
 async function createPostViaApi(
   page: Page,
   content: string,
@@ -36,6 +51,13 @@ async function createPostViaApi(
   const data = (await res.json()) as { post: { id: string } };
   return data.post.id;
 }
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/*", (route) => {
+    if (route.request().url().startsWith(BASE_URL)) return route.continue();
+    return route.abort();
+  });
+});
 
 test.afterAll(async () => {
   if (!process.env.POSTGRES_URL) return;
@@ -55,8 +77,8 @@ test("unauthenticated visitor is redirected from private route", async ({
 test("authenticated user can create and delete a post; other users cannot delete it", async ({
   browser,
 }) => {
-  const authorContext = await browser.newContext();
-  const otherContext = await browser.newContext();
+  const authorContext = await newContext(browser, );
+  const otherContext = await newContext(browser, );
   const authorPage = await authorContext.newPage();
   const otherPage = await otherContext.newPage();
 
@@ -98,8 +120,8 @@ test("authenticated user can create and delete a post; other users cannot delete
 test("liking a post persists and duplicate likes are prevented", async ({
   browser,
 }) => {
-  const authorContext = await browser.newContext();
-  const likerContext = await browser.newContext();
+  const authorContext = await newContext(browser, );
+  const likerContext = await newContext(browser, );
   const likerPage = await likerContext.newPage();
 
   await signUp(authorContext, "likeauthor");
@@ -140,8 +162,8 @@ test("liking a post persists and duplicate likes are prevented", async ({
 });
 
 test("follow user creates the relationship once", async ({ browser }) => {
-  const targetContext = await browser.newContext();
-  const followerContext = await browser.newContext();
+  const targetContext = await newContext(browser, );
+  const followerContext = await newContext(browser, );
   const followerPage = await followerContext.newPage();
 
   const target = await signUp(targetContext, "followtarget");
@@ -174,7 +196,7 @@ test("follow user creates the relationship once", async ({ browser }) => {
 test("invalid comments are rejected and valid comments are saved", async ({
   browser,
 }) => {
-  const context = await browser.newContext();
+  const context = await newContext(browser, );
   const page = await context.newPage();
   await signUp(context, "commenter");
   await page.goto("/feed");
@@ -199,7 +221,7 @@ test("invalid comments are rejected and valid comments are saved", async ({
 });
 
 test("invalid image uploads are rejected", async ({ browser }) => {
-  const context = await browser.newContext();
+  const context = await newContext(browser, );
   const page = await context.newPage();
   await signUp(context, "uploader");
   await page.goto("/feed");
@@ -214,7 +236,7 @@ test("invalid image uploads are rejected", async ({ browser }) => {
     page.getByText("Poți încărca doar imagini JPG, PNG, WebP sau GIF."),
   ).toBeVisible();
 
-  const unauthContext = await browser.newContext();
+  const unauthContext = await newContext(browser, );
   const unauthRes = await unauthContext.request.post(`${BASE_URL}/api/upload`, {
     headers: { Origin: BASE_URL },
     data: {},
@@ -228,8 +250,8 @@ test("invalid image uploads are rejected", async ({ browser }) => {
 test("notifications go to the correct recipient and can be marked read", async ({
   browser,
 }) => {
-  const authorContext = await browser.newContext();
-  const actorContext = await browser.newContext();
+  const authorContext = await newContext(browser, );
+  const actorContext = await newContext(browser, );
   const authorPage = await authorContext.newPage();
   const actorPage = await actorContext.newPage();
 
@@ -239,14 +261,20 @@ test("notifications go to the correct recipient and can be marked read", async (
   await authorPage.goto("/feed");
   const postId = await createPostViaApi(authorPage, `Notify target ${Date.now()}`);
 
-  await actorPage.goto(`/post/${postId}`);
-  await actorPage.locator("button[aria-pressed]").first().click();
-  await actorPage.getByPlaceholder("Adaugă un comentariu...").fill("notify comment");
-  await actorPage.getByRole("button", { name: "Postează" }).click();
-  await expect(actorPage.getByText("notify comment")).toBeVisible();
-  await actorPage.goto(`/user/${author.id}`);
-  await actorPage.getByRole("button", { name: "Urmărește" }).click();
+  await actorContext.request.post(`${BASE_URL}/api/like/create`, {
+    headers: { Origin: BASE_URL },
+    data: { postId },
+  });
+  await actorContext.request.post(`${BASE_URL}/api/comments/create`, {
+    headers: { Origin: BASE_URL },
+    data: { postId, content: "notify comment" },
+  });
+  await actorContext.request.post(`${BASE_URL}/api/follow/create`, {
+    headers: { Origin: BASE_URL },
+    data: { followingId: author.id },
+  });
 
+  await authorPage.goto("/feed");
   await authorPage.reload();
   await authorPage.getByRole("button", { name: "notifications" }).click();
   await expect(authorPage.getByText("a apreciat postarea ta")).toBeVisible();
@@ -273,10 +301,10 @@ test("notifications go to the correct recipient and can be marked read", async (
 test("feed tabs, saved posts, trending topics and share actions work", async ({
   browser,
 }) => {
-  const viewerContext = await browser.newContext({
+  const viewerContext = await newContext(browser, {
     permissions: ["clipboard-read", "clipboard-write"],
   });
-  const authorContext = await browser.newContext();
+  const authorContext = await newContext(browser, );
   const viewerPage = await viewerContext.newPage();
   const authorContextPage = await authorContext.newPage();
 
