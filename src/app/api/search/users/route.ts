@@ -1,19 +1,50 @@
-import { like, or } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
+
+type UserCursor = { username?: unknown; id?: unknown };
+
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const searchQuery = searchParams.get("searchQuery") ?? "";
-
-    // Return an empty array if no search query is provided
+    const searchQuery = (searchParams.get("searchQuery") ?? "").trim();
     if (!searchQuery) {
-      return NextResponse.json([]);
+      return NextResponse.json({ users: [], nextCursor: null });
     }
 
-    const results = await db
+    const limit = parseLimit(searchParams.get("limit"), 20, 50);
+    const cursor = decodeCursor<UserCursor>(searchParams.get("cursor"));
+    const pattern = `%${escapeLike(searchQuery)}%`;
+
+    const filters = [
+      or(ilike(users.username, pattern), ilike(users.bio, pattern))!,
+    ];
+
+    if (cursor) {
+      if (
+        typeof cursor.username !== "string" ||
+        typeof cursor.id !== "string"
+      ) {
+        return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+      }
+      filters.push(
+        or(
+          gt(users.username, cursor.username),
+          and(
+            eq(users.username, cursor.username),
+            gt(users.id, cursor.id),
+          ),
+        )!,
+      );
+    }
+
+    const rows = await db
       .select({
         id: users.id,
         username: users.username,
@@ -24,16 +55,19 @@ export async function GET(request: Request) {
         location: users.location,
       })
       .from(users)
-      .where(
-        or(
-          like(users.username, `%${searchQuery}%`),
-          like(users.bio, `%${searchQuery}%`),
-        ),
-      )
-      .orderBy(users.username)
-      .limit(20);
+      .where(and(...filters))
+      .orderBy(asc(users.username), asc(users.id))
+      .limit(limit + 1);
 
-    return NextResponse.json(results);
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const last = page[page.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeCursor({ username: last.username, id: last.id })
+        : null;
+
+    return NextResponse.json({ users: page, nextCursor });
   } catch (error) {
     console.error("Error fetching user search results:", error);
     return NextResponse.json(

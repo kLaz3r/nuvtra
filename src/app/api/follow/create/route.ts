@@ -1,13 +1,8 @@
-import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { createNotification } from "~/lib/notifications";
 import { db } from "~/server/db";
 import { follows } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
-
-type Follow = {
-  followingId: string;
-};
 
 export async function POST(req: Request) {
   try {
@@ -16,9 +11,8 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
     const followerId = currentUser.id;
-    const { followingId } = (await req.json()) as Follow;
+    const { followingId } = (await req.json()) as { followingId?: string };
 
-    // Validate input
     if (!followingId) {
       return NextResponse.json(
         { error: "Missing required fields" },
@@ -32,56 +26,36 @@ export async function POST(req: Request) {
       );
     }
 
-    // Check if follow relationship already exists
-    const existingFollow = await db
-      .select()
-      .from(follows)
-      .where(
-        and(
-          eq(follows.followerId, followerId),
-          eq(follows.followingId, followingId),
-        ),
-      );
-
-    if (existingFollow.length > 0) {
-      console.log("Already following this user");
-      return NextResponse.json(
-        { error: "Already following this user" },
-        { status: 400 },
-      );
+    const targetUser = await db.query.users.findFirst({
+      where: (users, { eq }) => eq(users.id, followingId),
+    });
+    if (!targetUser) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    // Create new follow relationship
-    const newFollow = await db
+    const inserted = await db
       .insert(follows)
-      .values({
-        followerId,
-        followingId,
-      })
+      .values({ followerId, followingId })
+      .onConflictDoNothing()
       .returning();
 
-    // Create notification for the user being followed
-    const follower = await db.query.users.findFirst({
-      where: (users, { eq }) => eq(users.id, followerId),
-    });
+    if (inserted.length === 0) {
+      return NextResponse.json({ success: true, duplicate: true });
+    }
 
     await createNotification({
       type: "FOLLOW",
       userId: followingId,
       createdById: followerId,
-      message: `${follower?.username} a început să te urmărească`,
+      message: `${currentUser.username ?? currentUser.name} a început să te urmărească`,
     });
 
+    return NextResponse.json({ success: true, follow: inserted[0] }, { status: 201 });
+  } catch (error) {
+    console.error("Error creating follow:", error);
     return NextResponse.json(
-      { message: "Follow successful", follow: newFollow[0] },
-      { status: 201 },
-    );
-  } catch {
-    return new Response(
-      JSON.stringify({ error: "Failed to create follow relationship" }),
-      {
-        status: 500,
-      },
+      { error: "Failed to create follow relationship" },
+      { status: 500 },
     );
   }
 }

@@ -1,27 +1,62 @@
-import { desc, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, lt, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { posts, users } from "~/server/db/schema";
+
+type PostCursor = { timestamp?: unknown; id?: unknown };
+
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, "\\$&");
+}
 
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const searchQuery = searchParams.get("searchQuery") ?? "";
-
-    // Return an empty array if no search query is provided
+    const searchQuery = (searchParams.get("searchQuery") ?? "").trim();
     if (!searchQuery) {
-      return NextResponse.json([]);
+      return NextResponse.json({ posts: [], nextCursor: null });
     }
 
-    const results = await db.query.posts.findMany({
-      where: or(
-        like(posts.content, `%${searchQuery}%`),
+    const limit = parseLimit(searchParams.get("limit"), 20, 50);
+    const cursor = decodeCursor<PostCursor>(searchParams.get("cursor"));
+    const pattern = `%${escapeLike(searchQuery)}%`;
+
+    const filters = [
+      or(
+        ilike(posts.content, pattern),
         sql`EXISTS (
-          SELECT 1 FROM ${users} 
+          SELECT 1 FROM ${users}
             WHERE ${users}.id = ${posts.authorId}
-              AND ${users}.username ILIKE ${`%${searchQuery}%`}
+              AND ${users}.username ILIKE ${pattern}
         )`,
-      ),
+      )!,
+    ];
+
+    if (cursor) {
+      if (
+        typeof cursor.timestamp !== "string" ||
+        typeof cursor.id !== "string"
+      ) {
+        return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+      }
+      const cursorDate = new Date(cursor.timestamp);
+      if (Number.isNaN(cursorDate.getTime())) {
+        return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+      }
+      filters.push(
+        or(
+          lt(posts.timestamp, cursorDate),
+          and(
+            eq(posts.timestamp, cursorDate),
+            lt(posts.id, cursor.id),
+          ),
+        )!,
+      );
+    }
+
+    const rows = await db.query.posts.findMany({
+      where: and(...filters),
       with: {
         author: {
           columns: {
@@ -41,17 +76,26 @@ export async function GET(request: Request) {
                 id: true,
                 username: true,
                 avatar: true,
+                location: true,
               },
             },
           },
         },
         likes: true,
       },
-      orderBy: [desc(posts.timestamp)],
-      limit: 20,
+      orderBy: [desc(posts.timestamp), desc(posts.id)],
+      limit: limit + 1,
     });
 
-    return NextResponse.json(results);
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const last = page[page.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeCursor({ timestamp: last.timestamp.toISOString(), id: last.id })
+        : null;
+
+    return NextResponse.json({ posts: page, nextCursor });
   } catch (error) {
     console.error("Error fetching search results:", error);
     return NextResponse.json(

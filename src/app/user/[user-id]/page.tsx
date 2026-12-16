@@ -7,6 +7,7 @@ import FollowButton from "~/components/FollowButton";
 import { Post } from "~/components/Post";
 import { Textarea } from "~/components/ui/textarea";
 import { db } from "~/server/db";
+import { getCurrentUser } from "~/server/session";
 import { posts, users } from "~/server/db/schema";
 
 export default async function UserProfile({
@@ -16,6 +17,7 @@ export default async function UserProfile({
 }) {
   const slug = await params;
   const userIdSlug = (slug as unknown as { "user-id": string })["user-id"];
+  const currentUser = await getCurrentUser();
 
   const user = await db.query.users.findFirst({
     where: eq(users.id, userIdSlug),
@@ -151,10 +153,26 @@ export default async function UserProfile({
               </span>
             </h3>
           </div>
-          <FollowButton
-            followingId={user.id}
-            className="mt-2 rounded-md bg-gradient-to-r from-primary to-secondary px-6 py-2 text-lg font-semibold text-white transition-transform hover:scale-105"
-          ></FollowButton>
+          <p className="text-sm text-text-muted">
+            Membru din{" "}
+            {new Date(user.createdAt).toLocaleDateString("ro-RO", {
+              year: "numeric",
+              month: "long",
+            })}
+          </p>
+          {currentUser?.id === user.id ? (
+            <Link
+              href="/settings"
+              className="mt-2 rounded-md border border-primary px-6 py-2 text-lg font-semibold text-primary hover:bg-primary/10"
+            >
+              Editează profilul
+            </Link>
+          ) : (
+            <FollowButton
+              followingId={user.id}
+              className="mt-2 rounded-md bg-gradient-to-r from-primary to-secondary px-6 py-2 text-lg font-semibold text-white transition-transform hover:scale-105"
+            ></FollowButton>
+          )}
         </div>
       </div>
       <div className="flex w-full max-w-96 flex-col items-start justify-start gap-2">

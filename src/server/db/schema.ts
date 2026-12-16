@@ -1,10 +1,13 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
+  index,
   pgEnum,
   pgTableCreator,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -45,7 +48,9 @@ export const sessions = pgTable("session", {
   userId: varchar("user_id", { length: 256 })
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
-});
+}, (table) => ({
+  userIdIdx: index("nuvtra_session_user_id_idx").on(table.userId),
+}));
 
 export const accounts = pgTable("account", {
   id: varchar("id", { length: 256 }).primaryKey().notNull(),
@@ -99,7 +104,14 @@ export const posts = pgTable("post", {
   authorId: varchar("author_id", { length: 256 })
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
-});
+}, (table) => ({
+  authorIdIdx: index("nuvtra_post_author_id_idx").on(table.authorId),
+  timestampIdx: index("nuvtra_post_timestamp_idx").on(table.timestamp),
+  cursorIdx: index("nuvtra_post_timestamp_id_idx").on(
+    table.timestamp,
+    table.id,
+  ),
+}));
 
 export const comments = pgTable("comment", {
   id: uuid("id")
@@ -116,7 +128,16 @@ export const comments = pgTable("comment", {
   authorId: varchar("author_id", { length: 256 })
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
-});
+}, (table) => ({
+  postIdIdx: index("nuvtra_comment_post_id_idx").on(table.postId),
+  timestampIdx: index("nuvtra_comment_timestamp_idx").on(table.timestamp),
+  postCursorIdx: index("nuvtra_comment_post_timestamp_id_idx").on(
+    table.postId,
+    table.timestamp,
+    table.id,
+  ),
+  authorIdIdx: index("nuvtra_comment_author_id_idx").on(table.authorId),
+}));
 
 export const likes = pgTable("like", {
   id: uuid("id")
@@ -129,7 +150,14 @@ export const likes = pgTable("like", {
   postId: uuid("post_id")
     .notNull()
     .references(() => posts.id, { onDelete: "cascade" }),
-});
+}, (table) => ({
+  userPostUnique: uniqueIndex("nuvtra_like_user_post_unique").on(
+    table.userId,
+    table.postId,
+  ),
+  postIdIdx: index("nuvtra_like_post_id_idx").on(table.postId),
+  userIdIdx: index("nuvtra_like_user_id_idx").on(table.userId),
+}));
 
 export const notificationTypeEnum = pgEnum("notification_type", [
   "LIKE",
@@ -155,7 +183,20 @@ export const notifications = pgTable("notification", {
   timestamp: timestamp("timestamp", { withTimezone: true })
     .default(sql`CURRENT_TIMESTAMP`)
     .notNull(),
-});
+}, (table) => ({
+  userIdIdx: index("nuvtra_notification_user_id_idx").on(table.userId),
+  unreadIdx: index("nuvtra_notification_user_unread_idx").on(
+    table.userId,
+    table.isRead,
+    table.timestamp,
+  ),
+  followUnique: uniqueIndex("nuvtra_notification_follow_unique")
+    .on(table.userId, table.createdById)
+    .where(sql`${table.type} = 'FOLLOW'`),
+  likeUnique: uniqueIndex("nuvtra_notification_like_unique")
+    .on(table.userId, table.createdById, table.postId)
+    .where(sql`${table.type} = 'LIKE'`),
+}));
 
 export const follows = pgTable("follow", {
   id: uuid("id")
@@ -171,7 +212,19 @@ export const follows = pgTable("follow", {
   timestamp: timestamp("timestamp", { withTimezone: true })
     .default(sql`CURRENT_TIMESTAMP`)
     .notNull(),
-});
+}, (table) => ({
+  followerFollowingUnique: uniqueIndex(
+    "nuvtra_follow_follower_following_unique",
+  ).on(table.followerId, table.followingId),
+  followerIdIdx: index("nuvtra_follow_follower_id_idx").on(table.followerId),
+  followingIdIdx: index("nuvtra_follow_following_id_idx").on(
+    table.followingId,
+  ),
+  noSelfFollow: check(
+    "nuvtra_follow_no_self_check",
+    sql`${table.followerId} <> ${table.followingId}`,
+  ),
+}));
 
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({

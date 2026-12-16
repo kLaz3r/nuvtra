@@ -1,5 +1,6 @@
 import Image from "next/image";
 import InteractionButtons from "~/components/InteractionButtons.client";
+import { PostActions } from "~/components/PostActions";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 
 export type User = {
@@ -53,12 +54,19 @@ export const Post = ({ post }: { post: Post }) => {
           </Avatar>
           <h2 className="text-lg font-semibold">{post.author.username}</h2>
         </a>
-        <InteractionButtons
-          likes={post.likes}
-          postId={post.id}
-          commentsNum={post.comments.length}
-          mediaQuery="hidden md:flex"
-        />
+        <div className="flex items-center gap-3">
+          <PostActions
+            postId={post.id}
+            content={post.content}
+            authorId={post.author.id}
+          />
+          <InteractionButtons
+            likes={post.likes}
+            postId={post.id}
+            commentsNum={post.comments.length}
+            mediaQuery="hidden md:flex"
+          />
+        </div>
       </div>
       <p>{post.content}</p>
       {post.imageUrl && (

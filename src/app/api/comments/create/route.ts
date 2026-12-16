@@ -16,12 +16,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { postId, content } =
-      (await request.json()) as CreateCommentRequest;
+    const body = (await request.json()) as CreateCommentRequest;
+    const postId = body.postId;
+    const content = body.content?.trim();
 
     if (!postId || !content) {
       return NextResponse.json(
-        { error: "Missing required fields" },
+        { error: "Post ID and comment content are required" },
+        { status: 400 },
+      );
+    }
+    if (content.length > 1000) {
+      return NextResponse.json(
+        { error: "Comment must be 1000 characters or less" },
         { status: 400 },
       );
     }
@@ -48,28 +55,24 @@ export async function POST(request: Request) {
       .returning();
 
     if (post.author.id !== userId) {
-      const user = await db.query.users.findFirst({
-        where: (users, { eq }) => eq(users.id, userId),
+      await createNotification({
+        type: "COMMENT",
+        userId: post.author.id,
+        createdById: userId,
+        message: `${currentUser.username ?? currentUser.name} a comentat la postarea ta`,
+        postId: postId,
       });
-
-      if (user) {
-        await createNotification({
-          type: "COMMENT",
-          userId: post.author.id,
-          createdById: userId,
-          message: `${user.username} a comentat la postarea ta`,
-          postId: postId,
-        });
-      }
     }
 
     return NextResponse.json({
       message: "Comment created successfully",
       comment: newComment[0],
     });
-  } catch {
-    return new Response(JSON.stringify({ error: "Failed to create comment" }), {
-      status: 500,
-    });
+  } catch (error) {
+    console.error("Error creating comment:", error);
+    return NextResponse.json(
+      { error: "Failed to create comment" },
+      { status: 500 },
+    );
   }
 }

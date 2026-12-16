@@ -16,15 +16,18 @@ export async function createNotification({
   postId?: string;
 }) {
   try {
-    await db.insert(notifications).values({
-      type,
-      userId,
-      createdById,
-      message,
-      postId,
-    });
+    await db
+      .insert(notifications)
+      .values({
+        type,
+        userId,
+        createdById,
+        message,
+        postId,
+      })
+      .onConflictDoNothing();
   } catch (error) {
+    // Notification failures must not roll back the underlying action.
     console.error("Error creating notification:", error);
-    throw error;
   }
 }

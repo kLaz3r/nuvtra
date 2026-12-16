@@ -77,9 +77,15 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
     bodyText: "",
     image: null,
   });
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.bodyText.trim()) {
+      setError("Scrie ceva înainte de a posta.");
+      return;
+    }
+    setError(null);
     try {
       const response = await fetch("/api/posts/create", {
         method: "POST",
@@ -94,7 +100,7 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
       }
       window.location.reload();
     } catch {
-      // Failed silently as the user will see the post didn't appear
+      setError("Postarea nu a putut fi creată. Încearcă din nou.");
     }
   };
 
@@ -158,6 +164,7 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
             Posteaza
           </button>
         </div>
+        {error && <p className="text-sm text-error">{error}</p>}
       </form>
     </div>
   );

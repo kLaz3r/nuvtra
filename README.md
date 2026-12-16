@@ -63,13 +63,15 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 ## Features
 
 - **Email & password authentication** — sign up, sign in, sign out, persistent sessions (Better Auth + secure HTTP-only cookies).
-- **Feed** — personalized ordering based on followed accounts, infinite scroll pagination.
-- **Posts** — create text posts with an optional image uploaded to Vercel Blob.
-- **Interactions** — like/unlike posts and add comments.
-- **Following** — follow/unfollow users, view followers and following lists.
-- **Notifications** — in-app notifications for likes, comments, and new followers, with mark-as-read.
-- **Profiles** — username, bio, location, and avatar upload.
-- **Search** — find users and posts by keyword.
+- **Feed** — cursor-based infinite scroll pagination (`(timestamp, id)` cursor) without loading every post into memory.
+- **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
+- **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
+- **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
+- **Following** — follow/unfollow with unique relationship constraints, self-follow prevention (API + DB check constraint), and indexed relationship columns.
+- **Notifications** — in-app notifications for likes, comments, and new followers with partial unique indexes to prevent duplicates, ownership-checked read state, and mark-all-read.
+- **Profiles** — username, bio, location, avatar upload, joined date, and current-user profile edit shortcut.
+- **Search** — debounced client search (350 ms), SQL `ILIKE` queries with escaped wildcards, and cursor pagination for users and posts.
+- **Uploads** — authenticated Vercel Blob uploads restricted by MIME type, 4 MB size limit, and client/server error handling.
 - **Responsive dark UI** — Tailwind CSS, shadcn/Radix components, light/dark theme toggle.
 - **Server-side authorization** — API routes derive the current user from the session instead of trusting client-supplied IDs.
 - **Vercel-ready** — Vercel Blob storage, Vercel Postgres/Neon-compatible env vars, no external auth service.
@@ -336,6 +338,11 @@ Neon/Vercel Postgres integrations also provide aliases such as `DATABASE_URL`, `
 - Schema lives in [`src/server/db/schema.ts`](./src/server/db/schema.ts) and uses the `nuvtra_` table prefix.
 - Drizzle config: [`drizzle.config.ts`](./drizzle.config.ts) (filters to `nuvtra_*`).
 - Migrations: [`drizzle/`](./drizzle) — apply with `pnpm db:migrate`.
+- Integrity and performance constraints added in `drizzle/0001_db_hardening.sql`:
+  - Unique `(user_id, post_id)` on likes and unique `(follower_id, following_id)` on follows.
+  - Check constraint preventing self-follows (`follower_id <> following_id`).
+  - Partial unique indexes preventing duplicate LIKE and FOLLOW notifications.
+  - B-tree indexes for post author/timestamp/cursor (`(timestamp, id)`), comment post/timestamp/cursor, like/follow lookup columns, notification recipient/unread state, and session user IDs.
 - Useful commands:
 
 ```bash
@@ -370,7 +377,7 @@ A quick end-to-end walkthrough of the live application:
 
 1. **Create an account** — go to `/sign-up`, enter username, email, password (min. 8 characters), optional location/bio, and submit.
 2. **Explore the feed** — you land on `/feed`; create a text post or attach an image via **„Încarcă poza”**.
-3. **Interact** — like a post, open a post to add a comment, and check notifications in the navbar bell.
+3. **Interact** — like a post (optimistic UI, duplicate-safe), open a post to add/delete comments, edit or delete your own posts, and check notifications in the navbar bell.
 4. **Follow users** — open a user profile from a post author or search results and press **„Urmărește”**.
 5. **Search** — use the navbar search to find users and posts.
 6. **Customize your profile** — open `/settings` from your avatar, update username/bio/location, upload a new avatar, and save.
@@ -389,14 +396,18 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/users/get` | Fetch user profile + relations (authenticated) |
 | `POST` | `/api/users/update` | Update current user's profile |
 | `POST` | `/api/posts/create` | Create a post (author from session) |
-| `GET` | `/api/posts/get` | Paginated feed, followed-first ordering |
-| `GET` | `/api/posts/get/[post-id]` | Post detail with author, comments, likes |
-| `POST` | `/api/comments/create` | Comment on a post |
+| `POST` | `/api/posts/update` | Edit own post content (ownership enforced) |
+| `POST` | `/api/posts/delete` | Delete own post (cascades comments/likes/notifications) |
+| `GET` | `/api/posts/get` | Cursor-paginated feed: `?limit=10&cursor=...` → `{ posts, nextCursor }` |
+| `GET` | `/api/posts/get/[post-id]` | Post detail with author, likes, and first 20 comments + `commentsNextCursor` |
+| `POST` | `/api/comments/create` | Comment on a post (trimmed, 1–1000 chars) |
+| `POST` | `/api/comments/delete` | Delete own comment |
+| `GET` | `/api/comments/get` | Cursor-paginated comments for a post (`?postId=...&limit=...&cursor=...`) |
 | `POST` | `/api/like/create` · `/api/like/delete` | Like / unlike a post |
 | `POST` | `/api/follow/create` · `/api/follow/delete` | Follow / unfollow a user |
 | `GET` | `/api/follow/check` | Check whether current user follows a user |
-| `POST` | `/api/notifications/get` · `/api/notifications/mark-read` | List unread notifications / mark one read |
-| `GET` | `/api/search/users` · `/api/search/posts` | Search users and posts |
+| `POST` | `/api/notifications/get` · `/api/notifications/mark-read` · `/api/notifications/mark-all-read` | List unread notifications / mark one or all read |
+| `GET` | `/api/search/users` · `/api/search/posts` | Search users/posts with `ILIKE` and cursor pagination → `{ users/posts, nextCursor }` |
 
 ---
 

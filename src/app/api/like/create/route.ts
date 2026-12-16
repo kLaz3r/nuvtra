@@ -10,11 +10,10 @@ export async function POST(req: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    const body = (await req.json()) as { postId: string };
-    const { postId } = body;
+    const body = (await req.json()) as { postId?: string };
+    const postId = body.postId;
     const userId = currentUser.id;
 
-    // Validate required fields
     if (!postId) {
       return NextResponse.json(
         { error: "Missing required fields" },
@@ -22,7 +21,6 @@ export async function POST(req: Request) {
       );
     }
 
-    // Get post author to send notification
     const post = await db.query.posts.findFirst({
       where: (posts, { eq }) => eq(posts.id, postId),
       with: {
@@ -34,45 +32,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
-    // Check if like already exists
-    const existingLike = await db.query.likes.findFirst({
-      where: (likes, { and, eq }) =>
-        and(eq(likes.userId, userId), eq(likes.postId, postId)),
-    });
+    const inserted = await db
+      .insert(likes)
+      .values({ userId, postId })
+      .onConflictDoNothing()
+      .returning();
 
-    if (existingLike) {
-      return NextResponse.json(
-        { error: "Like already exists" },
-        { status: 400 },
-      );
+    if (inserted.length === 0) {
+      return NextResponse.json({ success: true, duplicate: true });
     }
 
-    // Create new like
-    const newLike = await db.insert(likes).values({
-      userId,
-      postId,
-    });
-
-    // Create notification for post author
     if (post.author.id !== userId) {
-      // Don't notify if user likes their own post
-      const user = await db.query.users.findFirst({
-        where: (users, { eq }) => eq(users.id, userId),
-      });
-
       await createNotification({
         type: "LIKE",
         userId: post.author.id,
         createdById: userId,
-        message: `${user?.username} a apreciat postarea ta`,
+        message: `${currentUser.username ?? currentUser.name} a apreciat postarea ta`,
         postId: postId,
       });
     }
 
-    return NextResponse.json({ success: true, like: newLike });
-  } catch {
-    return new Response(JSON.stringify({ error: "Failed to create like" }), {
-      status: 500,
-    });
+    return NextResponse.json({ success: true, like: inserted[0] });
+  } catch (error) {
+    console.error("Error creating like:", error);
+    return NextResponse.json(
+      { error: "Failed to create like" },
+      { status: 500 },
+    );
   }
 }

@@ -162,6 +162,7 @@ const SettingsPage = () => {
           </div>
         </div>
       </div>
+      {error && <p className="text-sm text-error">{error}</p>}
       <form
         onSubmit={handleSubmit}
         className="flex w-full flex-col items-center justify-center gap-2"

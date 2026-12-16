@@ -3,45 +3,117 @@
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { type Post as PostType, Post } from "~/components/Post";
 import { useSession } from "~/lib/auth-client";
-import type { Post as PostType } from "~/components/Post";
-import { Post } from "~/components/Post";
+
+type CommentItem = {
+  id: string;
+  content: string;
+  timestamp: string;
+  author: {
+    id: string;
+    username: string;
+    avatar: string | null;
+    location?: string | null;
+  };
+};
+
+type PostResponse = Omit<PostType, "createdAt"> & {
+  timestamp?: string;
+  createdAt?: string | Date;
+  comments: CommentItem[];
+  commentsNextCursor?: string | null;
+};
+
+type CommentsResponse = {
+  comments: CommentItem[];
+  nextCursor: string | null;
+};
 
 export default function PostPage() {
   const { data: session } = useSession();
   const user = session?.user;
   const params = useParams();
+  const postId = String(params["post-id"]);
   const [post, setPost] = useState<PostType | null>(null);
+  const [comments, setComments] = useState<CommentItem[]>([]);
+  const [commentsCursor, setCommentsCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     async function getPost() {
       try {
-        const response = await fetch(
-          `/api/posts/get/${String(params["post-id"])}`,
-          {
-            method: "GET",
-            headers: {
-              "Content-Type": "application/json",
-            },
+        const response = await fetch(`/api/posts/get/${postId}`, {
+          method: "GET",
+          headers: { "Content-Type": "application/json" },
+        });
+        if (!response.ok) throw new Error("Failed to get post");
+        const data = (await response.json()) as PostResponse;
+        const createdAt = data.createdAt ?? data.timestamp ?? "";
+        setPost({
+          ...data,
+          createdAt: new Date(createdAt),
+          author: {
+            ...data.author,
+            createdAt: String(data.author.createdAt),
           },
+          comments: data.comments.map((comment) => ({
+            ...comment,
+            timestamp: new Date(comment.timestamp),
+            authorId: comment.author.id,
+            postId: data.id,
+            author: {
+              id: comment.author.id,
+              username: comment.author.username,
+              avatar: comment.author.avatar,
+              location: comment.author.location ?? null,
+            },
+          })),
+        });
+        setComments(
+          data.comments.map((comment) => ({
+            ...comment,
+            timestamp: String(comment.timestamp),
+          })),
         );
-
-        if (!response.ok) {
-          throw new Error("Failed to get post");
-        }
-
-        const data = (await response.json()) as PostType;
-        setPost(data);
-        setIsLoading(false);
+        setCommentsCursor(data.commentsNextCursor ?? null);
       } catch (error) {
         console.error(error);
-        setIsLoading(false);
         setPost(null);
+      } finally {
+        setIsLoading(false);
       }
     }
     void getPost();
-  }, [params]);
+  }, [postId]);
+
+  const loadMoreComments = async () => {
+    if (!commentsCursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams({
+        postId,
+        cursor: commentsCursor,
+        limit: "20",
+      });
+      const res = await fetch(`/api/comments/get?${params.toString()}`);
+      if (!res.ok) throw new Error("Failed to load comments");
+      const data = (await res.json()) as CommentsResponse;
+      setComments((prev) => {
+        const existing = new Set(prev.map((c) => c.id));
+        return [
+          ...prev,
+          ...data.comments.filter((c) => !existing.has(c.id)),
+        ];
+      });
+      setCommentsCursor(data.nextCursor);
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -50,64 +122,47 @@ export default function PostPage() {
       </div>
     );
   }
-
-  if (!user) {
-    return null;
-  }
-  if (!post) {
-    return null;
-  }
+  if (!user) return null;
+  if (!post) return null;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-2 py-6 text-text">
       <div className="flex w-full max-w-[650px] flex-col items-center justify-between gap-4">
         <Post post={post} />
-        <CreateComment />
+        <CreateComment postId={postId} />
         <Comments
-          comments={post.comments.map((comment) => ({
-            id: comment.id,
-            content: comment.content,
-            timestamp: comment.timestamp.toString(),
-            author: {
-              id: comment.author.id,
-              username: comment.author.username,
-              avatar: comment.author.avatar,
-              location: comment.author.location ?? null,
-            },
-          }))}
+          comments={comments}
+          currentUserId={user.id}
         />
+        {commentsCursor && (
+          <button
+            type="button"
+            onClick={() => void loadMoreComments()}
+            disabled={loadingMore}
+            className="rounded-md border border-primary px-4 py-2 font-semibold text-primary disabled:opacity-50"
+          >
+            {loadingMore ? "Se încarcă..." : "Încarcă mai multe comentarii"}
+          </button>
+        )}
       </div>
     </div>
   );
 }
 
-type CommentsProps = {
-  comments: {
-    id: string;
-    content: string;
-    timestamp: string;
-    author: {
-      id: string;
-      username: string;
-      avatar: string | null;
-      location?: string | null;
-    };
-  }[];
-};
-
-const Comments = ({ comments }: CommentsProps) => {
-  if (comments.length === 0) {
-    return null;
-  }
+const Comments = ({
+  comments,
+  currentUserId,
+}: {
+  comments: CommentItem[];
+  currentUserId: string;
+}) => {
+  if (comments.length === 0) return null;
 
   const formatTimestamp = (timestamp: string) => {
     const date = new Date(timestamp);
     const now = new Date();
     const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-    if (diffInSeconds < 60) {
-      return "Chiar acum";
-    }
+    if (diffInSeconds < 60) return "Chiar acum";
     if (diffInSeconds < 3600) {
       const minutes = Math.floor(diffInSeconds / 60);
       return `acum ${minutes} ${minutes === 1 ? "minut" : "minute"}`;
@@ -127,9 +182,15 @@ const Comments = ({ comments }: CommentsProps) => {
     });
   };
 
-  comments.sort(
-    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
-  );
+  const handleDelete = async (commentId: string) => {
+    if (!window.confirm("Ștergi acest comentariu?")) return;
+    const res = await fetch("/api/comments/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commentId }),
+    });
+    if (res.ok) window.location.reload();
+  };
 
   return (
     <div className="flex w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-6 shadow-post md:max-w-[650px]">
@@ -138,20 +199,33 @@ const Comments = ({ comments }: CommentsProps) => {
           key={comment.id}
           className="flex w-full flex-col items-start justify-between gap-2"
         >
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <Image
-                src={comment.author.avatar ?? "/default-avatar.png"}
-                width={20}
-                height={20}
-                alt="comment author avatar"
-                className="h-8 w-8 rounded-full"
-              />
-              <p className="text-sm font-semibold">{comment.author.username}</p>
+          <div className="flex w-full items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <Image
+                  src={comment.author.avatar ?? "/default-avatar.png"}
+                  width={20}
+                  height={20}
+                  alt="comment author avatar"
+                  className="h-8 w-8 rounded-full"
+                />
+                <p className="text-sm font-semibold">
+                  {comment.author.username}
+                </p>
+              </div>
+              <p className="text-text-muted text-sm">
+                {formatTimestamp(comment.timestamp)}
+              </p>
             </div>
-            <p className="text-text-muted text-sm">
-              {formatTimestamp(comment.timestamp)}
-            </p>
+            {comment.author.id === currentUserId && (
+              <button
+                type="button"
+                onClick={() => void handleDelete(comment.id)}
+                className="text-xs font-semibold text-red-400 hover:underline"
+              >
+                Șterge
+              </button>
+            )}
           </div>
           <p className="text-text-muted text-sm">{comment.content}</p>
         </div>
@@ -160,39 +234,40 @@ const Comments = ({ comments }: CommentsProps) => {
   );
 };
 
-const CreateComment = () => {
-  const params = useParams();
-  const { data: session } = useSession();
-  const user = session?.user;
+const CreateComment = ({ postId }: { postId: string }) => {
   const [comment, setComment] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!comment.trim()) {
+      setError("Comentariul nu poate fi gol.");
+      return;
+    }
     try {
       setIsLoading(true);
       setError("");
       const response = await fetch("/api/comments/create", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          postId: String(params["post-id"]),
+          postId,
           content: comment,
-          userId: user?.id ?? "",
         }),
       });
-
       if (!response.ok) {
-        throw new Error("Failed to create comment");
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(data.error ?? "Failed to create comment");
       }
-
       window.location.reload();
     } catch (error) {
       console.error(error);
-      setError("Error creating comment");
+      setError(
+        error instanceof Error ? error.message : "Error creating comment",
+      );
     } finally {
       setIsLoading(false);
     }
@@ -200,12 +275,13 @@ const CreateComment = () => {
 
   return (
     <form
-      onSubmit={handleSubmit}
+      onSubmit={(e) => void handleSubmit(e)}
       className="flex w-full flex-col items-end justify-start gap-2"
     >
       <textarea
         placeholder="Adaugă un comentariu..."
         value={comment}
+        maxLength={1000}
         onChange={(e) => setComment(e.target.value)}
         className="h-32 w-full rounded-lg border border-primary bg-background p-4 text-text outline-none"
       ></textarea>

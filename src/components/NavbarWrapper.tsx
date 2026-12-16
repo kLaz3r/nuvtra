@@ -211,6 +211,15 @@ export function NavbarWrapper() {
 
     void fetchNotifications();
   }, [user, isNotificationsOpen]);
+  const handleMarkAllRead = async () => {
+    try {
+      await fetch("/api/notifications/mark-all-read", { method: "POST" });
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
   const handleLogout = async () => {
     await signOut();
     router.push("/sign-in");
@@ -269,9 +278,20 @@ export function NavbarWrapper() {
                 )}
               >
                 <div className="flex flex-col gap-4">
-                  <h2 className="text-lg font-semibold text-primary">
-                    Notificări
-                  </h2>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-lg font-semibold text-primary">
+                      Notificări
+                    </h2>
+                    {notifications.some((n) => !n.isRead) && (
+                      <button
+                        type="button"
+                        onClick={() => void handleMarkAllRead()}
+                        className="text-xs font-semibold text-primary hover:underline"
+                      >
+                        Marchează toate citite
+                      </button>
+                    )}
+                  </div>
                   <ScrollArea className="h-[min(60vh,400px)]">
                     {isLoading ? (
                       <p className="text-muted-foreground text-center text-sm">

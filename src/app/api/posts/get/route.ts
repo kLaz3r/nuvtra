@@ -1,19 +1,11 @@
-import { desc, eq, inArray, not } from "drizzle-orm";
+import { and, desc, eq, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
-import { follows, posts } from "~/server/db/schema";
+import { posts } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
 
-interface QueryOptions {
-  with: {
-    author: true;
-    comments: true;
-    likes: true;
-  };
-  orderBy: Array<ReturnType<typeof desc>>;
-  offset?: number;
-  limit?: number;
-}
+type PostCursor = { timestamp?: unknown; id?: unknown };
 
 export async function GET(request: Request) {
   try {
@@ -21,75 +13,57 @@ export async function GET(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
     const { searchParams } = new URL(request.url);
-    const skipParam = searchParams.get("skip");
-    const limitParam = searchParams.get("limit");
-    const userId = currentUser.id;
+    const limit = parseLimit(searchParams.get("limit"), 10, 30);
+    const cursor = decodeCursor<PostCursor>(searchParams.get("cursor"));
 
-    if (userId) {
-      const followedUsers = await db
-        .select({ followingId: follows.followingId })
-        .from(follows)
-        .where(eq(follows.followerId, userId));
-
-      const followedUserIds = followedUsers.map((f) => f.followingId);
-
-      const followedPosts =
-        followedUserIds.length > 0
-          ? await db.query.posts.findMany({
-              where: inArray(posts.authorId, followedUserIds),
-              with: {
-                author: true,
-                comments: true,
-                likes: true,
-              },
-              orderBy: [desc(posts.timestamp), desc(posts.id)],
-            })
-          : [];
-
-      const otherPosts = await db.query.posts.findMany({
-        where: not(inArray(posts.authorId, followedUserIds)),
-        with: {
-          author: true,
-          comments: true,
-          likes: true,
-        },
-        orderBy: [desc(posts.timestamp), desc(posts.id)],
-      });
-
-      const allPosts = [...followedPosts, ...otherPosts];
-
-      if (skipParam !== null && limitParam !== null) {
-        const skip = parseInt(skipParam, 10);
-        const limit = parseInt(limitParam, 10);
-        if (!isNaN(skip) && !isNaN(limit)) {
-          return NextResponse.json(allPosts.slice(skip, skip + limit));
-        }
+    let where;
+    if (cursor) {
+      if (typeof cursor.timestamp !== "string" || typeof cursor.id !== "string") {
+        return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
       }
-
-      return NextResponse.json(allPosts);
+      const cursorDate = new Date(cursor.timestamp);
+      if (Number.isNaN(cursorDate.getTime())) {
+        return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
+      }
+      where = or(
+        lt(posts.timestamp, cursorDate),
+        and(eq(posts.timestamp, cursorDate), lt(posts.id, cursor.id)),
+      );
     }
 
-    const queryOptions: QueryOptions = {
+    const rows = await db.query.posts.findMany({
+      where,
       with: {
         author: true,
-        comments: true,
+        comments: {
+          with: {
+            author: {
+              columns: {
+                id: true,
+                username: true,
+                avatar: true,
+                location: true,
+              },
+            },
+          },
+        },
         likes: true,
       },
       orderBy: [desc(posts.timestamp), desc(posts.id)],
-    };
+      limit: limit + 1,
+    });
 
-    if (skipParam !== null && limitParam !== null) {
-      const skip = parseInt(skipParam, 10);
-      const limit = parseInt(limitParam, 10);
-      if (!isNaN(skip) && !isNaN(limit)) {
-        queryOptions.offset = skip;
-        queryOptions.limit = limit;
-      }
-    }
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const last = page[page.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeCursor({ timestamp: last.timestamp.toISOString(), id: last.id })
+        : null;
 
-    const allPosts = await db.query.posts.findMany(queryOptions);
-    return NextResponse.json(allPosts);
+    return NextResponse.json({ posts: page, nextCursor });
   } catch (error) {
     console.error("Error fetching posts:", error);
     return NextResponse.json(
