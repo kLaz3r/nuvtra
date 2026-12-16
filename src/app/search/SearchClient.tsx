@@ -13,6 +13,8 @@ type RawPost = {
   id: string;
   content: string;
   imageUrl: string | null;
+  mediaUrls?: string[];
+  pinned?: boolean;
   timestamp: string;
   author: {
     id: string;
@@ -46,6 +48,8 @@ function mapPost(raw: RawPost): Post {
     id: raw.id,
     content: raw.content,
     imageUrl: raw.imageUrl,
+    mediaUrls: raw.mediaUrls,
+    pinned: raw.pinned,
     createdAt: new Date(raw.timestamp),
     author: {
       ...raw.author,

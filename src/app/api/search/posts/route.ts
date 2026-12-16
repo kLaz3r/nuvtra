@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { posts, users } from "~/server/db/schema";
+import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 
 type PostCursor = { timestamp?: unknown; id?: unknown };
 
@@ -12,6 +13,7 @@ function escapeLike(value: string) {
 
 export async function GET(request: Request) {
   try {
+    await publishDueScheduledPosts();
     const { searchParams } = new URL(request.url);
     const searchQuery = (searchParams.get("searchQuery") ?? "").trim();
     if (!searchQuery) {
@@ -23,6 +25,7 @@ export async function GET(request: Request) {
     const pattern = `%${escapeLike(searchQuery)}%`;
 
     const filters = [
+      eq(posts.status, "published"),
       or(
         ilike(posts.content, pattern),
         sql`EXISTS (

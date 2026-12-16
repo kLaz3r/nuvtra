@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import FollowButton from "~/components/FollowButton";
+import { ProfileViewTracker } from "~/components/ProfileViewTracker";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { Post } from "~/components/Post";
 import { Textarea } from "~/components/ui/textarea";
@@ -26,7 +27,9 @@ export default async function UserProfile({
       sql`lower(${users.username}) = ${userIdSlug.toLowerCase()}`,
     ),
     with: {
-      posts: true,
+      posts: {
+        where: (posts, { eq }) => eq(posts.status, "published"),
+      },
       comments: true,
       likes: true,
       receivedNotifications: true,
@@ -62,8 +65,11 @@ export default async function UserProfile({
   );
 
   // For each post (from user.posts array), re-fetch the full post info from the database
+  const orderedPosts = [...user.posts].sort(
+    (a, b) => Number(b.pinned) - Number(a.pinned),
+  );
   const postsWithFullInfo = await Promise.all(
-    user.posts.map(async (postSummary) => {
+    orderedPosts.map(async (postSummary) => {
       const fullPost = await db.query.posts.findFirst({
         where: eq(posts.id, postSummary.id),
         with: {
@@ -103,8 +109,11 @@ export default async function UserProfile({
       return {
         id: fullPost.id,
         content: fullPost.content,
-        imageUrl: fullPost.imageUrl, // Map imageUrl to image
-        createdAt: new Date(fullPost.timestamp), // Convert timestamp string to Date
+        imageUrl: fullPost.imageUrl,
+        mediaUrls: fullPost.mediaUrls,
+        pinned: fullPost.pinned,
+        status: fullPost.status,
+        createdAt: new Date(fullPost.timestamp),
         authorId: fullPost.authorId,
         comments: fullPost.comments.map((comment) => ({
           id: comment.id,
@@ -129,6 +138,7 @@ export default async function UserProfile({
 
   return (
     <main className="flex min-h-screen min-w-80 flex-col items-center p-4">
+      <ProfileViewTracker userId={user.id} />
       <div className="my-6 flex items-center gap-4 md:gap-6">
         <div className="relative h-28 w-28 md:h-48 md:w-48">
           <Image

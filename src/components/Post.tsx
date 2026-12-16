@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { PostViewTracker } from "~/components/PostViewTracker";
 import InteractionButtons from "~/components/InteractionButtons.client";
 import { PostActions } from "~/components/PostActions";
 import { PostUtilityActions } from "~/components/PostUtilityActions";
@@ -21,6 +22,9 @@ export type Post = {
   id: string;
   content: string;
   imageUrl: string | null;
+  mediaUrls?: string[];
+  pinned?: boolean;
+  status?: string;
   createdAt: Date;
   saved?: boolean;
   suggested?: boolean;
@@ -51,9 +55,16 @@ export const Post = ({ post }: { post: Post }) => {
   if (!post) {
     return null;
   }
+  const media =
+    post.mediaUrls && post.mediaUrls.length > 0
+      ? post.mediaUrls
+      : post.imageUrl
+        ? [post.imageUrl]
+        : [];
 
   return (
     <div className="flex min-h-32 w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-6 shadow-post md:max-w-[650px]">
+      <PostViewTracker postId={post.id} />
       <div className="flex w-full items-center justify-between">
         <a href={`/user/${post.author.id}`} className="flex items-center gap-4">
           <Avatar>
@@ -70,6 +81,7 @@ export const Post = ({ post }: { post: Post }) => {
             postId={post.id}
             content={post.content}
             authorId={post.author.id}
+            pinned={post.pinned ?? false}
           />
           <InteractionButtons
             likes={post.likes}
@@ -79,23 +91,47 @@ export const Post = ({ post }: { post: Post }) => {
           />
         </div>
       </div>
-      {post.suggested && (
-        <span className="rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">
-          Sugerat pentru tine
-        </span>
+      {[post.suggested, post.pinned].some(Boolean) && (
+        <div className="flex flex-wrap gap-2">
+          {post.pinned && (
+            <span className="rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">
+              📌 Fixat
+            </span>
+          )}
+          {post.suggested && (
+            <span className="rounded-full bg-primary/15 px-2 py-1 text-xs font-semibold text-primary">
+              Sugerat pentru tine
+            </span>
+          )}
+        </div>
       )}
       <RichText content={post.content} />
-      {post.imageUrl && (
-        <div className="relative h-96 w-full">
-          <Image
-            src={post.imageUrl}
-            alt="post image"
-            fill
-            sizes="(max-width: 768px) 300px, 600px"
-            style={{ objectFit: "contain" }}
-            placeholder="blur"
-            blurDataURL="placeholder.jpg"
-          />
+      {media.length > 0 && (
+        <div
+          className={`grid w-full gap-2 ${
+            media.length === 1
+              ? "grid-cols-1"
+              : media.length === 2
+                ? "grid-cols-2"
+                : media.length === 3
+                  ? "grid-cols-2"
+                  : "grid-cols-2"
+          }`}
+        >
+          {media.map((url, index) => (
+            <div
+              key={`${url}-${index}`}
+              className="relative h-64 w-full overflow-hidden rounded-md"
+            >
+              <Image
+                src={url}
+                alt={`post media ${index + 1}`}
+                fill
+                sizes="(max-width: 768px) 300px, 600px"
+                style={{ objectFit: "cover" }}
+              />
+            </div>
+          ))}
         </div>
       )}
       <div className="flex w-full items-center justify-between gap-2">

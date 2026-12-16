@@ -12,6 +12,9 @@ export type PostType = {
   id: string;
   content: string;
   imageUrl: string | null;
+  mediaUrls?: string[];
+  pinned?: boolean;
+  status?: string;
   timestamp?: string;
   createdAt?: string;
   saved?: boolean;
@@ -136,6 +139,9 @@ export default function InfinitePosts({
               id: post.id,
               content: post.content,
               imageUrl: post.imageUrl,
+              mediaUrls: post.mediaUrls ?? (post.imageUrl ? [post.imageUrl] : []),
+              pinned: post.pinned ?? false,
+              status: post.status,
               createdAt: new Date(createdAt),
               saved: post.saved ?? false,
               suggested: post.suggested ?? false,

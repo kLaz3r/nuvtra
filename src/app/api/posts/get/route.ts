@@ -7,6 +7,7 @@ import {
   posts,
   savedPosts,
 } from "~/server/db/schema";
+import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import { getUserFromRequest } from "~/server/session";
 
 type FeedCursor = {
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    await publishDueScheduledPosts();
 
     const { searchParams } = new URL(request.url);
     const limit = parseLimit(searchParams.get("limit"), 10, 30);
@@ -63,7 +65,10 @@ export async function GET(request: Request) {
         return NextResponse.json({ posts: [], nextCursor: null });
       }
 
-      const conditions: SQL[] = [inArray(posts.authorId, followedIds)];
+      const conditions: SQL[] = [
+        inArray(posts.authorId, followedIds),
+        eq(posts.status, "published"),
+      ];
       if (cursor && cursorDate && typeof cursor.id === "string") {
         conditions.push(
           or(
@@ -155,7 +160,7 @@ export async function GET(request: Request) {
       )
     )`;
 
-    let whereClause: SQL | undefined;
+    const forYouConditions: SQL[] = [eq(posts.status, "published")];
     if (cursor && cursorDate && typeof cursor.id === "string") {
       const cursorRelevance =
         typeof cursor.relevance === "number"
@@ -167,7 +172,7 @@ export async function GET(request: Request) {
         return NextResponse.json({ error: "Invalid cursor" }, { status: 400 });
       }
       const cursorIso = cursorDate.toISOString();
-      whereClause = sql`(
+      forYouConditions.push(sql`(
         (${relevanceExpr}) < ${cursorRelevance}
         OR (
           (${relevanceExpr}) = ${cursorRelevance}
@@ -178,7 +183,7 @@ export async function GET(request: Request) {
           AND ${posts.timestamp} = ${cursorIso}::timestamptz
           AND ${posts.id} < ${cursor.id}
         )
-      )`;
+      )`);
     }
 
     const rankedRows = await db
@@ -188,7 +193,7 @@ export async function GET(request: Request) {
         relevance: relevanceExpr,
       })
       .from(posts)
-      .where(whereClause)
+      .where(and(...forYouConditions))
       .orderBy(desc(relevanceExpr), desc(posts.timestamp), desc(posts.id))
       .limit(limit + 1);
 

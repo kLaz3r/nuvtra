@@ -8,10 +8,12 @@ export function PostActions({
   postId,
   content,
   authorId,
+  pinned = false,
 }: {
   postId: string;
   content: string;
   authorId: string;
+  pinned?: boolean;
 }) {
   const { data: session } = useSession();
   const router = useRouter();
@@ -48,6 +50,23 @@ export function PostActions({
     }
   };
 
+  const handlePin = async () => {
+    setIsPending(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/posts/pin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ postId, pinned: !pinned }),
+      });
+      if (!res.ok) throw new Error("Failed to pin post");
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to pin post");
+      setIsPending(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (!window.confirm("Sigur vrei să ștergi această postare?")) return;
     setIsPending(true);
@@ -77,6 +96,14 @@ export function PostActions({
   return (
     <>
       <div className="flex items-center gap-2 text-sm">
+        <button
+          type="button"
+          onClick={() => void handlePin()}
+          disabled={isPending}
+          className="rounded-md border border-primary/60 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
+        >
+          {pinned ? "Anulează fixarea" : "Fixează"}
+        </button>
         <button
           type="button"
           onClick={() => {

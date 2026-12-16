@@ -59,7 +59,10 @@ export async function GET(request: Request) {
     }
 
     const fullPosts = await db.query.posts.findMany({
-      where: inArray(posts.id, postIds),
+      where: and(
+        inArray(posts.id, postIds),
+        eq(posts.status, "published"),
+      ),
       with: {
         author: true,
         comments: {

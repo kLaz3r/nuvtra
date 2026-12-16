@@ -73,6 +73,11 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Mentions & hashtags** — `@username` mentions create notifications and link to profiles; `#hashtags` link to search and power trending topics.
 - **Verification** — `verified` flag on users with a verified badge across posts, profiles, search, messages and suggestions (managed server-side, not self-editable).
 - **Follow suggestions** — recommended accounts ranked by mutual connections and follower count, excluding self and already-followed users.
+- **Creator Studio** — `/creator` dashboard with totals, 14-day audience growth charts, per-post analytics (unique views, likes, comments, bookmarks) and post management actions.
+- **Pinned posts** — authors can pin one post at a time with server-side ownership checks; pinned posts are badged and sorted first on profiles.
+- **Rich media posts** — up to 4 images per post in a responsive gallery, stored in `media_urls` with validation.
+- **Drafts & scheduled posts** — save drafts or schedule future posts; drafts stay hidden from feeds/search/other users until published; due scheduled posts are published lazily when feeds/queries run.
+- **Post & profile view tracking** — deduplicated per viewer with `post_view` and `profile_view` tables powering creator analytics.
 - **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -240,6 +245,7 @@ erDiagram
 │   ├── 0001_db_hardening.sql  # Constraints and indexes
 │   ├── 0002_feed_features.sql # Hashtags column, saved_post table, backfill
 │   ├── 0003_social_interactions.sql # Messages, stories, collections, mentions, verification
+│   ├── 0004_creator_experience.sql # Analytics views, pinned/media/status/scheduled posts
 │   └── meta/                  # Drizzle migration metadata
 ├── docs/screenshots/          # README screenshots
 ├── e2e/app.spec.ts            # Playwright end-to-end tests
@@ -264,6 +270,7 @@ erDiagram
 │   │   │   └── users/         # Get / update profile
 │   │   ├── feed/              # Authenticated feed with tabs, stories, trending, suggestions
 │   ├── messages/          # Direct messaging UI
+│   ├── creator/           # Creator Studio analytics + post management
 │   ├── saved/             # Saved posts + collections
 │   │   ├── post/[post-id]/    # Post detail + comments
 │   │   ├── user/[user-id]/    # Profiles, followers, following
@@ -417,7 +424,12 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/upload` | Issue authenticated Vercel Blob client upload token (images ≤ 4 MB) |
 | `POST` | `/api/users/get` | Fetch user profile + relations (authenticated) |
 | `POST` | `/api/users/update` | Update current user's profile |
-| `POST` | `/api/posts/create` | Create a post (author from session) |
+| `POST` | `/api/posts/create` | Create post; accepts `mediaUrls` (≤4), `status` (`published`/`draft`/`scheduled`) and `scheduledAt` |
+| `POST` | `/api/posts/publish` | Publish own draft/scheduled post now |
+| `POST` | `/api/posts/pin` | Toggle pin on own post (only one pinned per author) |
+| `POST` | `/api/posts/view` | Record deduplicated post view (skips self-views) |
+| `POST` | `/api/profile/view` | Record deduplicated profile view (skips self) |
+| `GET` | `/api/creator/analytics` | Creator totals, per-post metrics and 14-day audience growth |
 | `POST` | `/api/posts/update` | Edit own post content (ownership enforced) |
 | `POST` | `/api/posts/delete` | Delete own post (cascades comments/likes/notifications) |
 | `GET` | `/api/posts/get` | Cursor-paginated feed: `?tab=for-you\|following&limit=10&cursor=...` → `{ posts, nextCursor }` |
@@ -469,6 +481,7 @@ Testing is split into three layers:
 - **Cursor/validation helpers:** unit tests for cursor encoding/decoding, limit clamping, hashtag extraction, and image validation.
 - **Feed enhancements:** Following tab isolation, interest-based For You ranking/suggestion flag, saved-post save/unsave/list flow, trending hashtags, and feed E2E checks for tabs, save/share, and trending topics.
 - **Social interactions:** mention extraction/notifications, verification state in search results, direct-message unread/read-state flow, 24-hour story expiry + ownership, bookmarks collections CRUD/ownership, and follow suggestion exclusion rules.
+- **Creator experience:** rich media validation (≤4), draft visibility isolation, scheduled post validation/publish flow, pin ownership + single-pin rule, deduplicated post/profile view tracking and creator analytics response shape/growth data.
 
 ### Run locally
 
@@ -565,6 +578,8 @@ pnpm dlx vercel --prod
 - User verification is a database-managed flag (`nuvtra_user.verified`) with no admin UI or request workflow yet.
 - Stories have a 24-hour expiry filter and cleanup is lazy (expired rows are filtered at query time; no scheduled purge job).
 - Direct messages use polling (4–5s intervals) rather than WebSockets/Realtime.
+- Scheduled posts are published lazily when feed/search/detail/creator queries run (no dedicated cron worker yet).
+- Analytics count unique viewers per post/profile (not raw repeat impressions).
 - Email verification, password reset, and OAuth providers are not implemented yet.
 - No automated tests or CI workflow yet.
 - Image uploads are limited to 4 MB and image content types.

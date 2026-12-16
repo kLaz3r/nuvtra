@@ -11,9 +11,10 @@ import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { useSession } from "~/lib/auth-client";
 
 export type FormData = {
-  authorId: string;
   bodyText: string;
-  image: string | null;
+  mediaUrls: string[];
+  status: "published" | "draft" | "scheduled";
+  scheduledAt: string;
 };
 
 type User = {
@@ -37,9 +38,7 @@ const FeedPage = () => {
 
   useEffect(() => {
     async function getData() {
-      if (isPending || !user) {
-        return null;
-      }
+      if (isPending || !user) return null;
       try {
         const response = await fetch("/api/users/get", {
           method: "POST",
@@ -102,37 +101,59 @@ const FeedPage = () => {
 
 const CreatePost = ({ currentUser }: { currentUser: User }) => {
   const [formData, setFormData] = useState<FormData>({
-    authorId: currentUser.id,
     bodyText: "",
-    image: null,
+    mediaUrls: [],
+    status: "published",
+    scheduledAt: "",
   });
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.bodyText.trim()) {
-      setError("Scrie ceva înainte de a posta.");
+      setError("Scrie ceva înainte de posta.");
+      return;
+    }
+    if (formData.status === "scheduled" && !formData.scheduledAt) {
+      setError("Alege data și ora programării.");
       return;
     }
     setError(null);
     try {
+      const scheduledAt =
+        formData.status === "scheduled" && formData.scheduledAt
+          ? new Date(formData.scheduledAt).toISOString()
+          : null;
       const response = await fetch("/api/posts/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          bodyText: formData.bodyText,
+          mediaUrls: formData.mediaUrls,
+          image: formData.mediaUrls[0] ?? null,
+          status: formData.status,
+          scheduledAt,
+        }),
       });
-      if (!response.ok) throw new Error("Failed to create post");
-      window.location.reload();
-    } catch {
-      setError("Postarea nu a putut fi creată. Încearcă din nou.");
+      if (!response.ok) {
+        const data = (await response.json().catch(() => ({}))) as {
+          error?: string;
+        };
+        throw new Error(data.error ?? "Failed to create post");
+      }
+      if (formData.status === "published") {
+        window.location.reload();
+      } else {
+        window.location.href = "/creator";
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Postarea nu a putut fi creată. Încearcă din nou.",
+      );
     }
   };
-
-  const handleChange =
-    (field: keyof typeof formData) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      setFormData((prev) => ({ ...prev, [field]: e.target.value }));
-    };
 
   return (
     <div className="flex w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-6 shadow-post md:max-w-[650px]">
@@ -150,46 +171,108 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
         className="flex w-full flex-col items-start justify-start gap-2"
       >
         <textarea
-          placeholder="La ce te gandesti?"
+          placeholder="La ce te gandesti? Folosește #hashtag sau @mention"
           value={formData.bodyText}
-          onChange={handleChange("bodyText")}
+          maxLength={5000}
+          onChange={(e) =>
+            setFormData((prev) => ({ ...prev, bodyText: e.target.value }))
+          }
           className="h-32 w-full rounded-lg border border-primary bg-background p-4 text-text outline-none"
         ></textarea>
-        {formData.image && (
-          <div className="relative h-96 w-full">
-            <Image
-              src={formData.image}
-              alt="post image"
-              fill
-              style={{ objectFit: "contain" }}
-            />
+
+        {formData.mediaUrls.length > 0 && (
+          <div className="grid w-full grid-cols-2 gap-2">
+            {formData.mediaUrls.map((url, index) => (
+              <div
+                key={`${url}-${index}`}
+                className="relative h-40 w-full overflow-hidden rounded-md"
+              >
+                <Image
+                  src={url}
+                  alt={`media ${index + 1}`}
+                  fill
+                  style={{ objectFit: "cover" }}
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      mediaUrls: prev.mediaUrls.filter((_, i) => i !== index),
+                    }))
+                  }
+                  className="absolute right-1 top-1 rounded bg-background/80 px-2 text-xs font-bold text-red-400"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
           </div>
         )}
-        <div className="flex w-full items-center justify-between">
-          {formData.image === null ? (
+
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          {formData.mediaUrls.length < 4 ? (
             <ImageUploadButton
+              readyText={
+                formData.mediaUrls.length === 0
+                  ? "Încarcă poza"
+                  : "Adaugă încă o poză"
+              }
               onUploadComplete={(url) => {
                 setError(null);
-                setFormData((prev) => ({ ...prev, image: url }));
+                setFormData((prev) => ({
+                  ...prev,
+                  mediaUrls: [...prev.mediaUrls, url].slice(0, 4),
+                }));
               }}
               onUploadError={(message) => setError(message)}
               className="text-[rgb(var(--background))]"
             />
           ) : (
-            <button
-              type="button"
-              onClick={() => setFormData((prev) => ({ ...prev, image: null }))}
-              className="text-sm text-primary hover:underline"
-            >
-              Elimină poza
-            </button>
+            <span className="text-xs text-text-muted">Maximum 4 imagini</span>
           )}
           <button
             type="submit"
             className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 font-bold text-background"
           >
-            Posteaza
+            {formData.status === "draft"
+              ? "Salvează ciorna"
+              : formData.status === "scheduled"
+                ? "Programează"
+                : "Posteaza"}
           </button>
+        </div>
+
+        <div className="flex w-full flex-wrap items-center gap-3 text-sm">
+          <select
+            aria-label="Status postare"
+            value={formData.status}
+            onChange={(e) =>
+              setFormData((prev) => ({
+                ...prev,
+                status: e.target.value as FormData["status"],
+              }))
+            }
+            className="rounded-md border border-primary/40 bg-background px-2 py-1"
+          >
+            <option value="published">Publică acum</option>
+            <option value="draft">Ciornă</option>
+            <option value="scheduled">Programează</option>
+          </select>
+          {formData.status === "scheduled" && (
+            <input
+              type="datetime-local"
+              aria-label="Data programării"
+              value={formData.scheduledAt}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  scheduledAt: e.target.value,
+                }))
+              }
+              className="rounded-md border border-primary/40 bg-background px-2 py-1"
+            />
+          )}
         </div>
         {error && <p className="text-sm text-error">{error}</p>}
       </form>

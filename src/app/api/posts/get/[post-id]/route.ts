@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { encodeCursor } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { comments, posts, savedPosts } from "~/server/db/schema";
+import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import { getUserFromRequest } from "~/server/session";
 
 const INITIAL_COMMENTS = 20;
@@ -14,6 +15,7 @@ export async function GET(request: Request, context: { params: Promise<{ "post-i
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    await publishDueScheduledPosts();
     const { "post-id": postId } = await context.params;
     const post = await db.query.posts.findFirst({
       where: eq(posts.id, postId),
@@ -49,6 +51,9 @@ export async function GET(request: Request, context: { params: Promise<{ "post-i
     });
 
     if (!post) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+    if (post.status !== "published" && post.author.id !== currentUser.id) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 

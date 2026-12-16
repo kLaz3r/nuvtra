@@ -7,6 +7,18 @@ import { posts } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
 import { getUserFromRequest } from "~/server/session";
 
+type CreatePostBody = {
+  bodyText?: string;
+  image?: string | null;
+  mediaUrls?: string[] | null;
+  status?: "published" | "draft" | "scheduled";
+  scheduledAt?: string | null;
+};
+
+function isHttpUrl(value: string) {
+  return /^https?:\/\//.test(value);
+}
+
 export async function POST(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
@@ -14,13 +26,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const postData = (await request.json()) as {
-      bodyText: string;
-      image: string | null;
-    };
-    const content = postData.bodyText?.trim();
-
-    // Validate required fields
+    const body = (await request.json()) as CreatePostBody;
+    const content = body.bodyText?.trim();
     if (!content) {
       return NextResponse.json(
         { error: "Body text is required" },
@@ -34,43 +41,86 @@ export async function POST(request: Request) {
       );
     }
 
+    const rawMedia = Array.isArray(body.mediaUrls)
+      ? body.mediaUrls
+      : body.image
+        ? [body.image]
+        : [];
+    const mediaUrls = rawMedia
+      .map((url) => (typeof url === "string" ? url.trim() : ""))
+      .filter(Boolean);
+    if (mediaUrls.length > 4) {
+      return NextResponse.json(
+        { error: "A post can include up to 4 media items" },
+        { status: 400 },
+      );
+    }
+    if (mediaUrls.some((url) => !isHttpUrl(url))) {
+      return NextResponse.json({ error: "Invalid media URL" }, { status: 400 });
+    }
+
+    const status = body.status ?? "published";
+    if (!["published", "draft", "scheduled"].includes(status)) {
+      return NextResponse.json({ error: "Invalid post status" }, { status: 400 });
+    }
+    let scheduledAt: Date | null = null;
+    if (status === "scheduled") {
+      if (!body.scheduledAt) {
+        return NextResponse.json(
+          { error: "A scheduled post requires scheduledAt" },
+          { status: 400 },
+        );
+      }
+      scheduledAt = new Date(body.scheduledAt);
+      if (
+        Number.isNaN(scheduledAt.getTime()) ||
+        scheduledAt.getTime() <= Date.now()
+      ) {
+        return NextResponse.json(
+          { error: "scheduledAt must be in the future" },
+          { status: 400 },
+        );
+      }
+    } else if (status === "published") {
+      scheduledAt = null;
+    }
+
     const hashtags = extractHashtags(content);
     const mentions = extractMentions(content);
-
-    // Create new post
-    const newPost = await db
+    const [created] = await db
       .insert(posts)
       .values({
         authorId: currentUser.id,
         content,
-        imageUrl: postData.image ?? null,
+        imageUrl: mediaUrls[0] ?? null,
+        mediaUrls,
         hashtags,
         mentions,
+        status,
+        scheduledAt,
+        timestamp:
+          status === "scheduled" && scheduledAt ? scheduledAt : new Date(),
       })
       .returning();
 
-    await notifyMentions({
-      usernames: mentions,
-      actorId: currentUser.id,
-      actorUsername: currentUser.username ?? currentUser.name,
-      postId: newPost[0]?.id,
-      context: "într-o postare",
-    });
+    if (status === "published" && created) {
+      await notifyMentions({
+        usernames: mentions,
+        actorId: currentUser.id,
+        actorUsername: currentUser.username ?? currentUser.name,
+        postId: created.id,
+        context: "într-o postare",
+      });
+    }
 
     return NextResponse.json({
       message: "Post created successfully",
-      post: newPost[0],
+      post: created,
     });
   } catch (error: unknown) {
-    // Check for unique constraint violations
     if (isUniqueViolation(error)) {
-      // PostgreSQL unique violation code
-      return NextResponse.json(
-        { error: "Post already exists" },
-        { status: 409 },
-      );
+      return NextResponse.json({ error: "Post already exists" }, { status: 409 });
     }
-
     console.error("Error creating post:", error);
     return NextResponse.json(
       { error: "Failed to create post" },

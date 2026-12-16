@@ -92,6 +92,12 @@ export const verifications = pgTable("verification", {
     .notNull(),
 });
 
+export const postStatusEnum = pgEnum("post_status", [
+  "published",
+  "draft",
+  "scheduled",
+]);
+
 export const posts = pgTable("post", {
   id: uuid("id")
     .primaryKey()
@@ -99,6 +105,13 @@ export const posts = pgTable("post", {
     .default(sql`gen_random_uuid()`),
   content: text("content").notNull(),
   imageUrl: varchar("image_url", { length: 512 }),
+  mediaUrls: text("media_urls")
+    .array()
+    .default(sql`ARRAY[]::text[]`)
+    .notNull(),
+  pinned: boolean("pinned").default(false).notNull(),
+  status: postStatusEnum("status").default("published").notNull(),
+  scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
   hashtags: text("hashtags")
     .array()
     .default(sql`ARRAY[]::text[]`)
@@ -260,6 +273,53 @@ export const follows = pgTable("follow", {
   noSelfFollow: check(
     "nuvtra_follow_no_self_check",
     sql`${table.followerId} <> ${table.followingId}`,
+  ),
+}));
+
+export const postViews = pgTable("post_view", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  postId: uuid("post_id")
+    .notNull()
+    .references(() => posts.id, { onDelete: "cascade" }),
+  viewerId: varchar("viewer_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  postViewerUnique: uniqueIndex("nuvtra_post_view_post_viewer_unique").on(
+    table.postId,
+    table.viewerId,
+  ),
+  postIdIdx: index("nuvtra_post_view_post_id_idx").on(table.postId),
+  viewerIdIdx: index("nuvtra_post_view_viewer_id_idx").on(table.viewerId),
+}));
+
+export const profileViews = pgTable("profile_view", {
+  id: uuid("id")
+    .primaryKey()
+    .unique()
+    .default(sql`gen_random_uuid()`),
+  profileUserId: varchar("profile_user_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  viewerId: varchar("viewer_id", { length: 256 })
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`CURRENT_TIMESTAMP`)
+    .notNull(),
+}, (table) => ({
+  profileViewerUnique: uniqueIndex(
+    "nuvtra_profile_view_profile_viewer_unique",
+  ).on(table.profileUserId, table.viewerId),
+  profileUserIdIdx: index("nuvtra_profile_view_profile_user_id_idx").on(
+    table.profileUserId,
+    table.createdAt,
   ),
 }));
 

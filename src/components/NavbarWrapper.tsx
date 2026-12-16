@@ -260,6 +260,9 @@ export function NavbarWrapper() {
           <Link aria-label="Search" href="/search">
             <SearchIconSVG />
           </Link>
+          <Link aria-label="Creator Studio" href="/creator">
+            <CreatorIconSVG />
+          </Link>
           <Link aria-label="Messages" href="/messages">
             <MessageIconSVG />
           </Link>
@@ -440,6 +443,26 @@ const BookmarkIconSVG = () => {
       className="text-accent"
     >
       <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+    </svg>
+  );
+};
+
+const CreatorIconSVG = () => {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="23"
+      height="23"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="text-accent"
+    >
+      <path d="M3 3v18h18" />
+      <path d="m7 16 4-8 4 5 4-9" />
     </svg>
   );
 };

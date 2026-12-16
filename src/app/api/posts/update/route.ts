@@ -11,6 +11,7 @@ type UpdatePostRequest = {
   postId: string;
   content: string;
   image?: string | null;
+  mediaUrls?: string[] | null;
 };
 
 export async function POST(request: Request) {
@@ -41,6 +42,23 @@ export async function POST(request: Request) {
     ) {
       return NextResponse.json({ error: "Invalid image URL" }, { status: 400 });
     }
+    const mediaUrls =
+      body.mediaUrls !== undefined
+        ? (body.mediaUrls ?? []).map((url) => url.trim()).filter(Boolean)
+        : body.image !== undefined
+          ? body.image
+            ? [body.image]
+            : []
+          : null;
+    if (mediaUrls && mediaUrls.length > 4) {
+      return NextResponse.json(
+        { error: "A post can include up to 4 media items" },
+        { status: 400 },
+      );
+    }
+    if (mediaUrls?.some((url) => !/^https?:\/\//.test(url))) {
+      return NextResponse.json({ error: "Invalid media URL" }, { status: 400 });
+    }
 
     const existing = await db.query.posts.findFirst({
       where: and(
@@ -63,7 +81,9 @@ export async function POST(request: Request) {
         content,
         hashtags,
         mentions,
-        ...(body.image !== undefined ? { imageUrl: body.image } : {}),
+        ...(mediaUrls !== null
+          ? { mediaUrls, imageUrl: mediaUrls[0] ?? null }
+          : {}),
       })
       .where(eq(posts.id, body.postId))
       .returning();
