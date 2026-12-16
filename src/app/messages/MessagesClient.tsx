@@ -263,7 +263,7 @@ export function MessagesClient({
                 return (
                   <div
                     key={message.id}
-                    className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${
+                    className={`max-w-[80%] animate-fade-up rounded-lg px-3 py-2 text-sm ${
                       mine
                         ? "self-end bg-primary text-background"
                         : "self-start border border-primary/30 bg-background"

@@ -66,7 +66,7 @@ const FeedPage = () => {
             <button
               type="button"
               onClick={() => setActiveTab("for-you")}
-              className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
                 activeTab === "for-you"
                   ? "bg-primary text-background"
                   : "text-text-muted hover:bg-primary/10"
@@ -77,7 +77,7 @@ const FeedPage = () => {
             <button
               type="button"
               onClick={() => setActiveTab("following")}
-              className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-colors ${
+              className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
                 activeTab === "following"
                   ? "bg-primary text-background"
                   : "text-text-muted hover:bg-primary/10"

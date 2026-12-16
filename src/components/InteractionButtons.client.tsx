@@ -85,14 +85,16 @@ export default function InteractionButtons({
           liked
             ? "border border-accent bg-background text-accent"
             : "bg-accent text-background"
-        } flex items-center gap-2 rounded-lg px-3 py-2 font-bold disabled:opacity-60`}
+        } flex items-center gap-2 rounded-lg px-3 py-2 font-bold transition-all duration-150 active:scale-90 disabled:opacity-60`}
       >
-        <LikeSVG liked={liked} />
+        <span className={liked ? "inline-flex animate-heart-pop" : "inline-flex"}>
+          <LikeSVG liked={liked} />
+        </span>
         <span>{likesNum}</span>
       </button>
       <button
         onClick={() => router.push(`/post/${postId}`)}
-        className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 font-bold text-background"
+        className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 font-bold text-background transition-all duration-150 hover:brightness-110 active:scale-95"
       >
         <CommentSVG />
         <span>{commentsNum}</span>

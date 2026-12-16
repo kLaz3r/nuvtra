@@ -323,7 +323,7 @@ export function NavbarWrapper() {
       <nav className="sticky top-0 z-40 border-b border-primary/30 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
         <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-6">
           <div className="flex w-full items-center justify-between gap-3 lg:w-auto">
-            <Link href="/feed" aria-label="NUVTRA" className="shrink-0">
+            <Link href="/feed" aria-label="NUVTRA" className="shrink-0 transition-transform duration-200 hover:scale-[1.03]">
               <div className="w-28 lg:w-36">
                 <NuvtraSVG />
               </div>
@@ -333,7 +333,7 @@ export function NavbarWrapper() {
               aria-label="Deschide meniul"
               aria-expanded={isMenuOpen}
               onClick={() => setIsMenuOpen(true)}
-              className="relative flex h-10 w-10 items-center justify-center rounded-md border border-primary/30 text-primary lg:hidden"
+              className="relative flex h-10 w-10 items-center justify-center rounded-md border border-primary/30 text-primary transition-all duration-200 hover:bg-primary/10 active:scale-95 lg:hidden"
             >
               <Menu className="h-5 w-5" />
               {hasUnread && (
@@ -444,10 +444,10 @@ export function NavbarWrapper() {
           <button
             type="button"
             aria-label="Închide meniul"
-            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="absolute inset-0 animate-fade-in bg-black/60 backdrop-blur-sm"
             onClick={() => setIsMenuOpen(false)}
           />
-          <aside className="absolute right-0 top-0 flex h-full w-80 max-w-[88vw] flex-col gap-4 overflow-y-auto border-l border-primary/30 bg-background p-5 shadow-2xl">
+          <aside className="absolute right-0 top-0 flex h-full w-80 max-w-[88vw] animate-slide-in-right flex-col gap-4 overflow-y-auto border-l border-primary/30 bg-background p-5 shadow-2xl">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <Avatar className="h-11 w-11">
@@ -552,7 +552,7 @@ function MobileNavLink({
     <Link
       href={href}
       onClick={onClick}
-      className="flex items-center gap-3 rounded-md px-2 py-2.5 text-sm font-medium transition-colors hover:bg-primary/10"
+      className="flex items-center gap-3 rounded-md px-2 py-2.5 text-sm font-medium transition-all duration-200 hover:translate-x-0.5 hover:bg-primary/10 active:scale-[0.99]"
     >
       <span className="flex h-6 w-6 items-center justify-center [&_svg]:h-5 [&_svg]:w-5">
         {icon}

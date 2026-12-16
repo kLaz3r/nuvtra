@@ -95,9 +95,9 @@ export function StoriesBar() {
         <button
           type="button"
           onClick={() => setIsCreateOpen(true)}
-          className="flex shrink-0 flex-col items-center gap-1"
+          className="group flex shrink-0 flex-col items-center gap-1"
         >
-          <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-primary text-2xl font-bold text-primary">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-primary text-2xl font-bold text-primary transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/10">
             +
           </div>
           <span className="text-xs font-semibold">Adaugă story</span>
@@ -107,9 +107,9 @@ export function StoriesBar() {
             key={story.id}
             type="button"
             onClick={() => setSelected(story)}
-            className="flex shrink-0 flex-col items-center gap-1"
+            className="group flex shrink-0 flex-col items-center gap-1"
           >
-            <div className="rounded-full bg-gradient-to-tr from-primary to-secondary p-[2px]">
+            <div className="rounded-full bg-gradient-to-tr from-primary to-secondary p-[2px] transition-transform duration-200 group-hover:scale-105">
               <Avatar className="h-16 w-16 border-2 border-background">
                 <AvatarImage
                   src={story.author.avatar ?? "/default-avatar.png"}
@@ -127,10 +127,10 @@ export function StoriesBar() {
       </div>
 
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/70 p-4">
           <form
             onSubmit={(e) => void handleCreate(e)}
-            className="flex w-full max-w-md flex-col gap-4 rounded-lg border border-primary/50 bg-background p-6 text-text"
+            className="flex w-full max-w-md animate-scale-in flex-col gap-4 rounded-lg border border-primary/50 bg-background p-6 text-text"
           >
             <h2 className="text-xl font-semibold">Story nou (24h)</h2>
             {imageUrl && (
@@ -179,11 +179,11 @@ export function StoriesBar() {
 
       {selected && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/80 p-4"
           onClick={() => setSelected(null)}
         >
           <div
-            className="relative flex max-h-[90vh] w-full max-w-lg flex-col gap-3 rounded-lg bg-background p-4 text-text"
+            className="relative flex max-h-[90vh] w-full max-w-lg animate-scale-in flex-col gap-3 rounded-lg bg-background p-4 text-text"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">

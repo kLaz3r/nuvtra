@@ -71,7 +71,7 @@ export const Post = ({
         : [];
 
   return (
-    <div className="flex min-h-32 w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-4 shadow-post sm:p-6 md:max-w-[650px]">
+    <div className="flex min-h-32 w-full max-w-[500px] animate-fade-up flex-col items-start justify-start gap-4 rounded-lg border border-transparent bg-background p-4 shadow-post transition-all duration-300 hover:border-primary/25 hover:shadow-[0_10px_45px_-14px_rgba(235,94,40,0.5)] sm:p-6 md:max-w-[650px]">
       {trackView && <PostViewTracker postId={post.id} />}
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
         <a href={`/user/${post.author.id}`} className="flex min-w-0 items-center gap-3">

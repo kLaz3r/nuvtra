@@ -158,13 +158,14 @@ export default function CreatorPage() {
             <div key={metric.key}>
               <h3 className="mb-2 text-sm font-semibold">{metric.title}</h3>
               <div className="flex h-32 items-end gap-1">
-                {data.growth.map((day) => (
+                {data.growth.map((day, index) => (
                   <div
                     key={day.date}
                     title={`${day.date}: ${day[metric.key]}`}
-                    className="flex-1 rounded-t bg-primary/70"
+                    className="flex-1 origin-bottom animate-bar-grow rounded-t bg-primary/70 transition-colors hover:bg-primary"
                     style={{
                       height: `${Math.max(4, (day[metric.key] / metric.max) * 100)}%`,
+                      animationDelay: `${index * 25}ms`,
                     }}
                   />
                 ))}

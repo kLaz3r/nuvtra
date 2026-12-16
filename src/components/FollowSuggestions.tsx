@@ -49,13 +49,13 @@ export function FollowSuggestions() {
   if (suggestions.length === 0) return null;
 
   return (
-    <aside className="mt-4 w-full rounded-lg border border-primary/30 bg-background p-4 shadow-post">
+    <aside className="mt-4 w-full animate-fade-up rounded-lg border border-primary/30 bg-background p-4 shadow-post">
       <h2 className="mb-3 text-lg font-semibold text-primary">
         Sugestii de urmărit
       </h2>
       <div className="flex flex-col gap-3">
         {suggestions.map((suggestion) => (
-          <div key={suggestion.id} className="flex items-center gap-3">
+          <div key={suggestion.id} className="flex items-center gap-3 rounded-md p-1 transition-colors hover:bg-primary/5">
             <Link href={`/user/${suggestion.id}`}>
               <Avatar>
                 <AvatarImage
@@ -82,7 +82,7 @@ export function FollowSuggestions() {
               type="button"
               disabled={pendingId === suggestion.id}
               onClick={() => void handleFollow(suggestion.id)}
-              className="rounded-md bg-primary px-3 py-1 text-xs font-bold text-background disabled:opacity-50"
+              className="rounded-md bg-primary px-3 py-1 text-xs font-bold text-background transition-all duration-150 hover:brightness-110 active:scale-95 disabled:opacity-50"
             >
               Urmărește
             </button>

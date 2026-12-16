@@ -100,7 +100,7 @@ export function PostActions({
           type="button"
           onClick={() => void handlePin()}
           disabled={isPending}
-          className="rounded-md border border-primary/60 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
+          className="rounded-md border border-primary/60 px-2 py-1 text-xs font-semibold text-primary transition-all duration-150 hover:bg-primary/10 active:scale-95 disabled:opacity-50"
         >
           {pinned ? "Anulează fixarea" : "Fixează"}
         </button>
@@ -111,7 +111,7 @@ export function PostActions({
             setIsOpen(true);
           }}
           disabled={isPending}
-          className="rounded-md border border-primary/60 px-2 py-1 text-xs font-semibold text-primary hover:bg-primary/10 disabled:opacity-50"
+          className="rounded-md border border-primary/60 px-2 py-1 text-xs font-semibold text-primary transition-all duration-150 hover:bg-primary/10 active:scale-95 disabled:opacity-50"
         >
           Editează
         </button>
@@ -126,10 +126,10 @@ export function PostActions({
       </div>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+        <div className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/70 p-4">
           <form
             onSubmit={(e) => void handleSave(e)}
-            className="flex w-full max-w-lg flex-col gap-4 rounded-lg border border-primary/50 bg-background p-6 text-text"
+            className="flex w-full max-w-lg animate-scale-in flex-col gap-4 rounded-lg border border-primary/50 bg-background p-6 text-text"
           >
             <h2 className="text-xl font-semibold">Editează postarea</h2>
             <textarea

@@ -95,7 +95,7 @@ export function PostUtilityActions({
         type="button"
         onClick={() => void handleToggleSave()}
         disabled={!session?.user || isPending}
-        className={`rounded-md border px-2 py-1 text-xs font-semibold disabled:opacity-50 ${
+        className={`rounded-md border px-2 py-1 text-xs font-semibold transition-all duration-150 active:scale-95 disabled:opacity-50 ${
           saved
             ? "border-primary bg-primary/10 text-primary"
             : "border-primary/40 text-text-muted hover:bg-primary/10"
@@ -106,7 +106,7 @@ export function PostUtilityActions({
       <button
         type="button"
         onClick={() => void handleShare()}
-        className="rounded-md border border-primary/40 px-2 py-1 text-xs font-semibold text-text-muted hover:bg-primary/10"
+        className="rounded-md border border-primary/40 px-2 py-1 text-xs font-semibold text-text-muted transition-all duration-150 hover:bg-primary/10 active:scale-95"
       >
         {copied ? "Copiat!" : "Distribuie"}
       </button>
@@ -129,7 +129,7 @@ export function PostUtilityActions({
         </select>
       )}
       {collectionMessage && (
-        <span className="text-xs text-primary">{collectionMessage}</span>
+        <span className="animate-scale-in text-xs text-primary">{collectionMessage}</span>
       )}
     </div>
   );
