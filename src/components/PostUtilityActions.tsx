@@ -90,7 +90,7 @@ export function PostUtilityActions({
   };
 
   return (
-    <div className="flex items-center gap-3 text-sm">
+    <div className="flex flex-wrap items-center gap-2 text-sm sm:gap-3">
       <button
         type="button"
         onClick={() => void handleToggleSave()}

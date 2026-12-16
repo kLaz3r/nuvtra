@@ -71,20 +71,20 @@ export const Post = ({
         : [];
 
   return (
-    <div className="flex min-h-32 w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-6 shadow-post md:max-w-[650px]">
+    <div className="flex min-h-32 w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-4 shadow-post sm:p-6 md:max-w-[650px]">
       {trackView && <PostViewTracker postId={post.id} />}
-      <div className="flex w-full items-center justify-between">
-        <a href={`/user/${post.author.id}`} className="flex items-center gap-4">
+      <div className="flex w-full flex-wrap items-center justify-between gap-2">
+        <a href={`/user/${post.author.id}`} className="flex min-w-0 items-center gap-3">
           <Avatar>
             <AvatarImage src={post.author.avatar ?? "/default-avatar.png"} />
             <AvatarFallback>{post.author.username[0]}</AvatarFallback>
           </Avatar>
           <div className="flex items-center gap-1.5">
-            <h2 className="text-lg font-semibold">{post.author.username}</h2>
+            <h2 className="truncate text-base font-semibold sm:text-lg">{post.author.username}</h2>
             {post.author.verified && <VerifiedBadge />}
           </div>
         </a>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           <PostActions
             postId={post.id}
             content={post.content}

@@ -47,7 +47,7 @@ export default function RootLayout({
           strategy="afterInteractive"
         />
       </head>
-      <body className="bg-background text-text">
+      <body className="overflow-x-hidden bg-background text-text">
         <ThemeProvider
           attribute="class"
           defaultTheme="dark"

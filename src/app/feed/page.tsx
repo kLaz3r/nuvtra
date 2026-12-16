@@ -57,8 +57,8 @@ const FeedPage = () => {
   if (!currentUser) return null;
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-2 py-6 text-text">
-      <div className="flex w-full max-w-[1100px] flex-col items-center justify-center gap-6 lg:flex-row lg:items-start">
+    <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-3 py-4 text-text sm:px-4 sm:py-6">
+      <div className="flex w-full max-w-[1100px] flex-col items-center justify-center gap-5 lg:flex-row lg:items-start lg:gap-6">
         <div className="flex w-full max-w-[500px] flex-col items-center gap-4 md:max-w-[650px]">
           <StoriesBar />
           <CreatePost currentUser={currentUser} />
@@ -154,7 +154,7 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
   };
 
   return (
-    <div className="flex w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-6 shadow-post md:max-w-[650px]">
+    <div className="flex w-full max-w-[500px] flex-col items-start justify-start gap-4 rounded-lg bg-background p-4 shadow-post sm:p-6 md:max-w-[650px]">
       <div className="flex w-full items-center justify-between">
         <div className="flex items-center gap-4">
           <Avatar>

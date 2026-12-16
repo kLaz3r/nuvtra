@@ -162,7 +162,11 @@ export function MessagesClient({
 
   return (
     <div className="mx-auto flex min-h-[75vh] w-full max-w-[1000px] flex-col gap-4 px-4 py-6 md:flex-row">
-      <aside className="w-full rounded-lg border border-primary/30 bg-background p-3 md:w-72">
+      <aside
+        className={`w-full rounded-lg border border-primary/30 bg-background p-3 md:w-72 ${
+          selectedUserId ? "hidden md:block" : ""
+        }`}
+      >
         <h2 className="mb-3 text-xl font-semibold text-primary">Mesaje</h2>
         {conversations.length === 0 ? (
           <p className="text-sm text-text-muted">Nu ai conversații încă.</p>
@@ -203,7 +207,11 @@ export function MessagesClient({
         )}
       </aside>
 
-      <section className="flex min-h-[60vh] flex-1 flex-col rounded-lg border border-primary/30 bg-background">
+      <section
+        className={`min-h-[60vh] flex-1 flex-col rounded-lg border border-primary/30 bg-background ${
+          selectedUserId ? "flex" : "hidden md:flex"
+        }`}
+      >
         {!selectedUserId ? (
           <div className="flex flex-1 items-center justify-center p-8 text-text-muted">
             Selectează o conversație sau deschide profilul unui utilizator
@@ -212,6 +220,14 @@ export function MessagesClient({
         ) : (
           <>
             <div className="flex items-center gap-3 border-b border-primary/30 p-3">
+              <button
+                type="button"
+                onClick={() => setSelectedUserId(null)}
+                aria-label="Înapoi la conversații"
+                className="rounded-md border border-primary/30 px-2 py-1 text-xs font-semibold text-primary md:hidden"
+              >
+                ←
+              </button>
               {partner && (
                 <>
                   <Avatar>

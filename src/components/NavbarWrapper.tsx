@@ -1,6 +1,7 @@
 "use client";
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -184,31 +185,100 @@ const LogoutIconSVG = () => {
   );
 };
 
+function NotificationsPanel({
+  notifications,
+  isLoading,
+  onMarkAllRead,
+  onClose,
+  scrollClassName = "h-[min(60vh,400px)]",
+}: {
+  notifications: Notification[];
+  isLoading: boolean;
+  onMarkAllRead: () => void;
+  onClose: () => void;
+  scrollClassName?: string;
+}) {
+  const hasUnread = notifications.some((n) => !n.isRead);
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold text-primary">Notificări</h2>
+        {hasUnread && (
+          <button
+            type="button"
+            onClick={onMarkAllRead}
+            className="text-xs font-semibold text-primary hover:underline"
+          >
+            Marchează toate citite
+          </button>
+        )}
+      </div>
+      <ScrollArea className={scrollClassName}>
+        {isLoading ? (
+          <p className="text-muted-foreground text-center text-sm">
+            Se încarcă notificările...
+          </p>
+        ) : notifications.length === 0 ? (
+          <p className="text-muted-foreground text-center text-sm">
+            Nu ai notificări
+          </p>
+        ) : (
+          <div className="flex flex-col gap-2">
+            {notifications.map((notification) => (
+              <NotificationItem
+                key={notification.id}
+                notification={notification}
+                onClose={onClose}
+              />
+            ))}
+          </div>
+        )}
+      </ScrollArea>
+    </div>
+  );
+}
+
 export function NavbarWrapper() {
   const [searchInput, setSearchInput] = useState("");
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const pathname = usePathname();
   const { data: session } = useSession();
   const user = session?.user;
+  const isAdmin =
+    (session?.user as { role?: string } | undefined)?.role === "admin";
   const router = useRouter();
+
+  useEffect(() => {
+    setIsMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setIsMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isMenuOpen]);
 
   useEffect(() => {
     const fetchNotifications = async () => {
       if (!user) return;
-
       try {
         const response = await fetch("/api/notifications/get", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ userId: user.id }),
         });
-
         if (!response.ok) throw new Error("Failed to fetch notifications");
-
         const data = (await response.json()) as Notification[];
         setNotifications(data);
       } catch {
@@ -217,9 +287,9 @@ export function NavbarWrapper() {
         setIsLoading(false);
       }
     };
-
     void fetchNotifications();
-  }, [user, isNotificationsOpen]);
+  }, [user, isNotificationsOpen, isMenuOpen]);
+
   const handleMarkAllRead = async () => {
     try {
       await fetch("/api/notifications/mark-all-read", { method: "POST" });
@@ -230,6 +300,7 @@ export function NavbarWrapper() {
   };
 
   const handleLogout = async () => {
+    setIsMenuOpen(false);
     await signOut();
     router.push("/sign-in");
     router.refresh();
@@ -242,130 +313,252 @@ export function NavbarWrapper() {
   )
     return null;
 
+  const hasUnread = notifications.some((n) => !n.isRead);
+  const avatarUrl = user?.avatar ?? user?.image ?? "/default-avatar.png";
+  const initial =
+    (user?.username ?? user?.name)?.[0]?.toUpperCase() ?? "U";
+
   return (
-    <nav className="relative flex h-32 flex-col items-center justify-center gap-4 px-12 py-4 after:absolute after:bottom-0 after:left-0 after:h-[1px] after:w-full after:bg-gradient-to-r after:from-primary after:to-secondary md:h-20">
-      <div className="flex w-full justify-between">
-        <div className="w-[164px]">
-          <NuvtraSVG />
-        </div>
-        <SearchInput
-          mediaQuery="hidden md:flex"
-          searchInput={searchInput}
-          setSearchInput={setSearchInput}
-        />
-        <div className="flex w-[164px] items-center justify-end gap-4">
-          <Link aria-label="Home" href="/">
-            <HomeIconSVG />
-          </Link>
-          <Link aria-label="Search" href="/search">
-            <SearchIconSVG />
-          </Link>
-          {(session?.user as { role?: string } | undefined)?.role === "admin" && (
-            <Link aria-label="Admin Dashboard" href="/admin">
-              <AdminIconSVG />
+    <>
+      <nav className="sticky top-0 z-40 border-b border-primary/30 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-6">
+          <div className="flex w-full items-center justify-between gap-3 lg:w-auto">
+            <Link href="/feed" aria-label="NUVTRA" className="shrink-0">
+              <div className="w-28 lg:w-36">
+                <NuvtraSVG />
+              </div>
             </Link>
-          )}
-          <Link aria-label="Creator Studio" href="/creator">
-            <CreatorIconSVG />
-          </Link>
-          <Link aria-label="Messages" href="/messages">
-            <MessageIconSVG />
-          </Link>
-          <Link aria-label="Saved posts" href="/saved">
-            <BookmarkIconSVG />
-          </Link>
-          <ThemeToggle />
-          <PopoverPrimitive.Root
-            open={isNotificationsOpen}
-            onOpenChange={setIsNotificationsOpen}
-          >
-            <PopoverPrimitive.Trigger asChild>
-              <button className="relative" aria-label="notifications">
-                <BellIconSVG />
-                {notifications.some((n) => !n.isRead) && (
-                  <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-primary" />
-                )}
-              </button>
-            </PopoverPrimitive.Trigger>
-            <PopoverPrimitive.Portal>
-              <PopoverPrimitive.Content
-                align="end"
-                sideOffset={8}
-                className={cn(
-                  "z-50 w-80 rounded-lg border bg-background p-4 shadow-md outline-none",
-                  "data-[state=open]:animate-in data-[state=closed]:animate-out",
-                  "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-                  "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
-                  "data-[side=bottom]:slide-in-from-top-2",
-                  "data-[side=top]:slide-in-from-bottom-2",
-                )}
-              >
-                <div className="flex flex-col gap-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-lg font-semibold text-primary">
-                      Notificări
-                    </h2>
-                    {notifications.some((n) => !n.isRead) && (
-                      <button
-                        type="button"
-                        onClick={() => void handleMarkAllRead()}
-                        className="text-xs font-semibold text-primary hover:underline"
-                      >
-                        Marchează toate citite
-                      </button>
-                    )}
-                  </div>
-                  <ScrollArea className="h-[min(60vh,400px)]">
-                    {isLoading ? (
-                      <p className="text-muted-foreground text-center text-sm">
-                        Se încarcă notificările...
-                      </p>
-                    ) : notifications.length === 0 ? (
-                      <p className="text-muted-foreground text-center text-sm">
-                        Nu ai notificări
-                      </p>
-                    ) : (
-                      <div className="flex flex-col gap-2">
-                        {notifications.map((notification) => (
-                          <NotificationItem
-                            key={notification.id}
-                            notification={notification}
-                            onClose={() => setIsNotificationsOpen(false)}
-                          />
-                        ))}
-                      </div>
-                    )}
-                  </ScrollArea>
-                </div>
-                <PopoverPrimitive.Arrow className="fill-border" />
-              </PopoverPrimitive.Content>
-            </PopoverPrimitive.Portal>
-          </PopoverPrimitive.Root>
-          <button
-            aria-label="logout"
-            onClick={() => void handleLogout()}
-          >
-            <LogoutIconSVG />
-          </button>
-          <Link href="/settings" className="relative h-10 w-10">
-            <Avatar>
-              <AvatarImage
-                src={user?.avatar ?? user?.image ?? "/default-avatar.png"}
-                alt="Profile"
-              />
-              <AvatarFallback>
-                {(user?.username ?? user?.name)?.[0]?.toUpperCase() ?? "U"}
-              </AvatarFallback>
-            </Avatar>
-          </Link>
+            <button
+              type="button"
+              aria-label="Deschide meniul"
+              aria-expanded={isMenuOpen}
+              onClick={() => setIsMenuOpen(true)}
+              className="relative flex h-10 w-10 items-center justify-center rounded-md border border-primary/30 text-primary lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+              {hasUnread && (
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+              )}
+            </button>
+          </div>
+
+          <div className="hidden min-w-0 flex-1 justify-center lg:flex">
+            <SearchInput
+              mediaQuery="w-full max-w-xs lg:max-w-sm"
+              searchInput={searchInput}
+              setSearchInput={setSearchInput}
+            />
+          </div>
+
+          <div className="hidden items-center gap-1.5 lg:flex">
+            <NavIconLink href="/feed" label="Acasă">
+              <HomeIconSVG />
+            </NavIconLink>
+            <NavIconLink href="/search" label="Căutare">
+              <SearchIconSVG />
+            </NavIconLink>
+            {isAdmin && (
+              <NavIconLink href="/admin" label="Admin Dashboard">
+                <AdminIconSVG />
+              </NavIconLink>
+            )}
+            <NavIconLink href="/creator" label="Creator Studio">
+              <CreatorIconSVG />
+            </NavIconLink>
+            <NavIconLink href="/messages" label="Mesaje">
+              <MessageIconSVG />
+            </NavIconLink>
+            <NavIconLink href="/saved" label="Postări salvate">
+              <BookmarkIconSVG />
+            </NavIconLink>
+            <ThemeToggle />
+            <PopoverPrimitive.Root
+              open={isNotificationsOpen}
+              onOpenChange={setIsNotificationsOpen}
+            >
+              <PopoverPrimitive.Trigger asChild>
+                <button
+                  className="relative rounded-md p-1.5 hover:bg-primary/10"
+                  aria-label="notifications"
+                >
+                  <BellIconSVG />
+                  {hasUnread && (
+                    <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-primary" />
+                  )}
+                </button>
+              </PopoverPrimitive.Trigger>
+              <PopoverPrimitive.Portal>
+                <PopoverPrimitive.Content
+                  align="end"
+                  sideOffset={8}
+                  className={cn(
+                    "z-50 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-background p-4 shadow-md outline-none",
+                    "data-[state=open]:animate-in data-[state=closed]:animate-out",
+                    "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+                    "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+                    "data-[side=bottom]:slide-in-from-top-2",
+                    "data-[side=top]:slide-in-from-bottom-2",
+                  )}
+                >
+                  <NotificationsPanel
+                    notifications={notifications}
+                    isLoading={isLoading}
+                    onMarkAllRead={() => void handleMarkAllRead()}
+                    onClose={() => setIsNotificationsOpen(false)}
+                  />
+                  <PopoverPrimitive.Arrow className="fill-border" />
+                </PopoverPrimitive.Content>
+              </PopoverPrimitive.Portal>
+            </PopoverPrimitive.Root>
+            <button
+              aria-label="logout"
+              onClick={() => void handleLogout()}
+              className="rounded-md p-1.5 hover:bg-primary/10"
+            >
+              <LogoutIconSVG />
+            </button>
+            <Link
+              href="/settings"
+              aria-label="Setări profil"
+              className="relative ml-1 block h-10 w-10"
+            >
+              <Avatar>
+                <AvatarImage src={avatarUrl} alt="Profile" />
+                <AvatarFallback>{initial}</AvatarFallback>
+              </Avatar>
+            </Link>
+          </div>
+
+          <div className="w-full lg:hidden">
+            <SearchInput
+              mediaQuery="w-full"
+              searchInput={searchInput}
+              setSearchInput={setSearchInput}
+            />
+          </div>
         </div>
-      </div>
-      <SearchInput
-        mediaQuery="md:hidden"
-        searchInput={searchInput}
-        setSearchInput={setSearchInput}
-      />
-    </nav>
+      </nav>
+
+      {isMenuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
+          <button
+            type="button"
+            aria-label="Închide meniul"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setIsMenuOpen(false)}
+          />
+          <aside className="absolute right-0 top-0 flex h-full w-80 max-w-[88vw] flex-col gap-4 overflow-y-auto border-l border-primary/30 bg-background p-5 shadow-2xl">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <Avatar className="h-11 w-11">
+                  <AvatarImage src={avatarUrl} alt="Profile" />
+                  <AvatarFallback>{initial}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">
+                    {user?.username ?? user?.name ?? "Utilizator"}
+                  </p>
+                  <p className="truncate text-xs text-text-muted">
+                    {user?.email ?? ""}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Închide meniul"
+                onClick={() => setIsMenuOpen(false)}
+                className="rounded-md border border-primary/30 p-2 text-primary"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <MobileNavLink href="/feed" label="Acasă" icon={<HomeIconSVG />} onClick={() => setIsMenuOpen(false)} />
+              <MobileNavLink href="/search" label="Căutare" icon={<SearchIconSVG />} onClick={() => setIsMenuOpen(false)} />
+              <MobileNavLink href="/messages" label="Mesaje" icon={<MessageIconSVG />} onClick={() => setIsMenuOpen(false)} />
+              <MobileNavLink href="/saved" label="Postări salvate" icon={<BookmarkIconSVG />} onClick={() => setIsMenuOpen(false)} />
+              <MobileNavLink href="/creator" label="Creator Studio" icon={<CreatorIconSVG />} onClick={() => setIsMenuOpen(false)} />
+              {isAdmin && (
+                <MobileNavLink href="/admin" label="Admin Dashboard" icon={<AdminIconSVG />} onClick={() => setIsMenuOpen(false)} />
+              )}
+              <MobileNavLink href="/settings" label="Setări profil" icon={<UserIcon />} onClick={() => setIsMenuOpen(false)} />
+            </div>
+
+            <div className="border-t border-primary/20 pt-4">
+              <NotificationsPanel
+                notifications={notifications}
+                isLoading={isLoading}
+                onMarkAllRead={() => void handleMarkAllRead()}
+                onClose={() => setIsMenuOpen(false)}
+                scrollClassName="max-h-56"
+              />
+            </div>
+
+            <div className="mt-auto flex flex-col gap-2 border-t border-primary/20 pt-4">
+              <div className="flex items-center justify-between rounded-md px-2 py-1.5">
+                <span className="text-sm font-medium">Temă</span>
+                <ThemeToggle />
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold text-red-400 hover:bg-red-500/10"
+              >
+                <LogoutIconSVG />
+                <span>Deconectare</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+    </>
+  );
+}
+
+function NavIconLink({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      title={label}
+      className="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-primary/10 [&_svg]:h-5 [&_svg]:w-5"
+    >
+      {children}
+    </Link>
+  );
+}
+
+function MobileNavLink({
+  href,
+  label,
+  icon,
+  onClick,
+}: {
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className="flex items-center gap-3 rounded-md px-2 py-2.5 text-sm font-medium transition-colors hover:bg-primary/10"
+    >
+      <span className="flex h-6 w-6 items-center justify-center [&_svg]:h-5 [&_svg]:w-5">
+        {icon}
+      </span>
+      <span>{label}</span>
+    </Link>
   );
 }
 
@@ -386,14 +579,15 @@ const SearchInput = ({
     }
   };
   return (
-    <div className={cn("relative w-full md:w-96", mediaQuery)}>
+    <div className={cn("relative w-full", mediaQuery)}>
       <form
         onSubmit={handleSearchSubmit}
         className="flex w-full flex-col items-center justify-center gap-2"
       >
         <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary"></div>
         <Input
-          placeholder="Caută"
+          placeholder="Caută..."
+          aria-label="Caută"
           className="relative m-[1px] w-[calc(100%-2px)] bg-background"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}

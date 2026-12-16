@@ -95,7 +95,7 @@ export function PostActions({
 
   return (
     <>
-      <div className="flex items-center gap-2 text-sm">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs sm:gap-2 sm:text-sm">
         <button
           type="button"
           onClick={() => void handlePin()}
