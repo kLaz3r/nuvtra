@@ -1,25 +1,35 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 "use client";
 
+import { Download, Save, Trash2 } from "lucide-react";
 import { useRouter } from "next/dist/client/components/navigation";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { type User } from "~/components/Post";
-import { Button } from "~/components/ui/button";
+import { CountryLabel } from "~/components/CountryLabel";
+import { CountrySelect } from "~/components/CountrySelect";
+import { ProfileFollowLists } from "~/components/ProfileFollowLists";
+import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
+import { resolveCountryCode } from "~/lib/countries";
+import { getDisplayName } from "~/lib/user";
 import { cn } from "~/lib/utils";
 import { signOut, useSession } from "~/lib/auth-client";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
 
+const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
+
 type FormData = {
   id: string;
+  name: string;
   username: string;
   email: string;
   avatar: string | null;
   location: string;
   bio: string;
   isPrivate: boolean;
+  nameChangedAt: string | null;
 };
 
 const SettingsPage = () => {
@@ -30,12 +40,14 @@ const SettingsPage = () => {
   const [following, setFollowing] = useState<number>(0);
   const [formData, setFormData] = useState<FormData>({
     id: "",
+    name: "",
     username: "",
     email: "",
-    location: "",
+    location: "RO",
     bio: "",
     avatar: null,
     isPrivate: false,
+    nameChangedAt: null,
   });
   const [error, setError] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -60,12 +72,14 @@ const SettingsPage = () => {
         }
 
         const userData = (await response.json()) as {
+          name: string;
           username: string;
           email: string;
-          location: string;
-          bio: string;
-          avatar: string;
+          location: string | null;
+          bio: string | null;
+          avatar: string | null;
           isPrivate?: boolean;
+          nameChangedAt?: string | null;
           followedBy: User[];
           following: User[];
         };
@@ -73,12 +87,14 @@ const SettingsPage = () => {
         setFollowing(userData.following.length);
         setFormData({
           id: userId,
+          name: userData.name ?? userData.username ?? "",
           username: userData.username ?? "",
           email: userData.email ?? "",
-          location: userData.location ?? "Romania",
+          location: resolveCountryCode(userData.location ?? "RO") || "RO",
           bio: userData.bio ?? "",
           avatar: userData.avatar ?? null,
           isPrivate: userData.isPrivate ?? false,
+          nameChangedAt: userData.nameChangedAt ?? null,
         });
       } catch (error) {
         setError("Failed to fetch user data");
@@ -89,24 +105,69 @@ const SettingsPage = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
     try {
       const response = await fetch("/api/users/update", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          name: formData.name,
+          bio: formData.bio,
+          avatar: formData.avatar,
+          location: formData.location,
+          isPrivate: formData.isPrivate,
+        }),
       });
 
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        nextAllowedAt?: string;
+        user?: {
+          name: string;
+          username: string;
+          email: string;
+          location: string | null;
+          bio: string | null;
+          avatar: string | null;
+          isPrivate: boolean;
+          nameChangedAt: string | null;
+        };
+      };
+
       if (!response.ok) {
-        throw new Error("Failed to update user");
+        if (data.nextAllowedAt) {
+          const date = new Date(data.nextAllowedAt);
+          throw new Error(
+            `${data.error ?? "Numele nu poate fi schimbat."} Următoarea schimbare este disponibilă pe ${date.toLocaleDateString("ro-RO")}.`,
+          );
+        }
+        throw new Error(data.error ?? "Failed to update user");
       }
 
+      if (data.user) {
+        setFormData((prev) => ({
+          ...prev,
+          name: data.user?.name ?? prev.name,
+          location: resolveCountryCode(data.user?.location ?? prev.location),
+          nameChangedAt: data.user?.nameChangedAt ?? prev.nameChangedAt,
+        }));
+      }
       router.push("/feed");
+      router.refresh();
     } catch (error) {
-      setError("Failed to update user");
+      setError(
+        error instanceof Error ? error.message : "Failed to update user",
+      );
     }
   };
+
+  const nameChangeAvailableAt = formData.nameChangedAt
+    ? new Date(new Date(formData.nameChangedAt).getTime() + TWO_WEEKS_MS)
+    : null;
+  const canChangeName =
+    !nameChangeAvailableAt || nameChangeAvailableAt.getTime() <= Date.now();
 
   const handleExport = async () => {
     const response = await fetch("/api/users/export");
@@ -182,104 +243,153 @@ const SettingsPage = () => {
         </div>
         <div className="flex flex-col items-start justify-start gap-2">
           <h1 className="text-4xl font-semibold md:text-6xl">
-            {formData.username}
+            {getDisplayName(formData.name, formData.username)}
           </h1>
-          <h3 className="text-lg font-normal md:text-2xl">
-            {formData.location}
+          <p className="text-base text-text-muted">@{formData.username}</p>
+          <h3 className="flex items-center gap-2 text-lg font-normal md:text-2xl">
+            <CountryLabel location={formData.location} />
           </h3>
-          <div className="flex w-full flex-wrap items-center justify-between gap-4">
-            <h3 className="text-lg font-normal">
-              Urmaritori{" "}
-              <span className="font-semibold text-primary">{followers}</span>
-            </h3>
-            <h3 className="text-lg font-normal">
-              Urmariti{" "}
-              <span className="font-semibold text-primary">{following}</span>
-            </h3>
-          </div>
+          <ProfileFollowLists
+            followerCount={followers}
+            followingCount={following}
+            userId={formData.id}
+          />
         </div>
       </div>
       {error && <p className="text-sm text-error">{error}</p>}
       <form
         onSubmit={handleSubmit}
-        className="flex w-full flex-col items-center justify-center gap-2"
+        className="flex w-full max-w-2xl flex-col items-center justify-center gap-2"
       >
-        <div className="flex flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Nume de utilizator</h1>
+        <div className="flex w-full flex-col items-start justify-start gap-2">
+          <h1 className="text-2xl font-semibold">Handle</h1>
           <StyledInput
-            placeholder="username"
+            placeholder="handle"
             className="w-full"
             value={formData.username}
-            onChange={handleChange("username")}
+            readOnly
           />
+          <p className="text-sm text-text-muted">
+            Unic și permanent. Handle-ul este setat o singură dată la crearea
+            contului.
+          </p>
         </div>
 
-        <div className="flex flex-col items-start justify-start gap-2">
+        <div className="flex w-full flex-col items-start justify-start gap-2">
+          <h1 className="text-2xl font-semibold">Nume afișat</h1>
+          <StyledInput
+            placeholder="Nume afișat"
+            className="w-full"
+            value={formData.name}
+            onChange={handleChange("name")}
+            readOnly={!canChangeName}
+            required
+          />
+          <p className="text-sm text-text-muted">
+            {canChangeName
+              ? "Poate fi schimbat o dată la două săptămâni."
+              : `Poate fi schimbat din nou pe ${nameChangeAvailableAt?.toLocaleDateString("ro-RO")}.`}
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col items-start justify-start gap-2">
           <h1 className="text-2xl font-semibold">Email</h1>
           <StyledInput
+            type="email"
             placeholder="Email"
             className="w-full"
             value={formData.email}
-            onChange={handleChange("email")}
+            readOnly
           />
+          <p className="text-sm text-text-muted">
+            Emailul este legat de cont și nu poate fi schimbat.
+          </p>
         </div>
-        <div className="flex flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Locatie</h1>
-          <StyledInput
-            placeholder="Locatie"
-            className="w-full"
+        <div className="flex w-full flex-col items-start justify-start gap-2">
+          <h1 className="text-2xl font-semibold">Țară</h1>
+          <CountrySelect
             value={formData.location}
-            onChange={handleChange("location")}
-          />
-        </div>
-        <div className="flex w-full max-w-96 flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Bio</h1>
-          <div className="relative w-full">
-            <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary"></div>
-            <Textarea
-              className="relative m-[1px] min-h-32 w-[calc(100%-2px)] bg-background"
-              value={formData.bio}
-              onChange={handleChange("bio")}
-            />
-          </div>
-        </div>
-        <label className="flex w-full max-w-96 items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={formData.isPrivate}
-            onChange={(e) =>
-              setFormData((prev) => ({
-                ...prev,
-                isPrivate: e.target.checked,
-              }))
+            onChange={(location) =>
+              setFormData((prev) => ({ ...prev, location }))
             }
+            className="w-full"
           />
-          Profil privat (doar urmăritorii văd postările)
-        </label>
-        <div className="mt-2 flex w-full max-w-96 items-center justify-end">
-          <Button
-            type="submit"
-            className="bg-primary px-8 py-6 text-xl font-bold text-background hover:bg-primary/80"
+        </div>
+        <div className="flex w-full flex-col items-start justify-start gap-2">
+          <h1 className="text-2xl font-semibold">Bio</h1>
+          <Textarea
+            className="min-h-32 w-full border border-solid border-primary/40 bg-background"
+            value={formData.bio}
+            onChange={handleChange("bio")}
+          />
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={formData.isPrivate}
+          onClick={() =>
+            setFormData((prev) => ({
+              ...prev,
+              isPrivate: !prev.isPrivate,
+            }))
+          }
+          className="flex w-full items-center justify-between gap-4 rounded-lg border border-primary/30 bg-background p-4 text-left transition-colors hover:border-primary/60"
+        >
+          <span className="flex flex-col gap-1">
+            <span className="text-base font-semibold">Profil privat</span>
+            <span className="text-sm text-text-muted">
+              Doar urmăritorii pot vedea postările tale.
+            </span>
+          </span>
+          <span
+            className={cn(
+              "relative h-6 w-11 shrink-0 rounded-full border transition-colors duration-200",
+              formData.isPrivate
+                ? "border-primary bg-primary"
+                : "border-primary/40 bg-background",
+            )}
           >
-            Salveaza
-          </Button>
+            <span
+              className={cn(
+                "absolute left-0.5 top-1/2 h-5 w-5 -translate-y-1/2 rounded-full shadow-sm transition-all duration-200",
+                formData.isPrivate
+                  ? "translate-x-5 bg-background"
+                  : "translate-x-0 bg-primary/60",
+              )}
+            />
+          </span>
+        </button>
+        <div className="mt-2 flex w-full items-center justify-end">
+          <IconButton
+            type="submit"
+            label="Salveaza"
+            variant="primary"
+            size="lg"
+            tooltipSide="top"
+          >
+            <Save />
+          </IconButton>
         </div>
       </form>
-      <div className="mt-8 flex w-full max-w-96 flex-wrap items-center justify-between gap-3 border-t border-primary/30 pt-4 text-sm">
-        <button
-          type="button"
+      <div className="mt-8 flex w-full max-w-2xl flex-wrap items-center justify-between gap-3 border-t border-primary/30 pt-4 text-sm">
+        <IconButton
+          label="Exportă datele"
+          variant="outline"
+          size="md"
+          tooltipSide="top"
           onClick={() => void handleExport()}
-          className="rounded-md border border-primary px-4 py-2 font-semibold text-primary"
         >
-          Exportă datele
-        </button>
-        <button
-          type="button"
+          <Download />
+        </IconButton>
+        <IconButton
+          label="Șterge contul"
+          variant="destructive"
+          size="md"
+          tooltipSide="top"
           onClick={() => void handleDeleteAccount()}
-          className="rounded-md border border-red-500/60 px-4 py-2 font-semibold text-red-400"
         >
-          Șterge contul
-        </button>
+          <Trash2 />
+        </IconButton>
       </div>
     </div>
   );
@@ -290,22 +400,32 @@ const StyledInput = ({
   className,
   value,
   onChange,
+  readOnly = false,
+  required = false,
+  type = "text",
 }: {
   placeholder: string;
   className: string;
   value?: string;
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  readOnly?: boolean;
+  required?: boolean;
+  type?: string;
 }) => {
   return (
-    <div className={cn("relative w-full md:w-96", className)}>
-      <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary"></div>
-      <Input
-        placeholder={placeholder}
-        className="relative m-[1px] w-[calc(100%-2px)] bg-background"
-        value={value}
-        onChange={onChange}
-      />
-    </div>
+    <Input
+      type={type}
+      placeholder={placeholder}
+      className={cn(
+        "w-full border border-primary/40 bg-background",
+        readOnly && "cursor-not-allowed border-primary/20 text-text-muted",
+        className,
+      )}
+      value={value}
+      onChange={onChange}
+      readOnly={readOnly}
+      required={required}
+    />
   );
 };
 

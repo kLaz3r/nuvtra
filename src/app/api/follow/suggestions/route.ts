@@ -6,6 +6,7 @@ import { getUserFromRequest } from "~/server/session";
 
 type SuggestionRow = {
   id: string;
+  name: string;
   username: string;
   avatar: string | null;
   bio: string | null;
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
     const rows = await db.execute<SuggestionRow>(sql`
       SELECT
         u.id,
+        u.name,
         u.username,
         u.avatar,
         u.bio,
@@ -54,6 +56,7 @@ export async function GET(request: Request) {
     `);
     const suggestions = Array.from(rows).map((row) => ({
       id: row.id,
+      name: row.name,
       username: row.username,
       avatar: row.avatar,
       bio: row.bio,

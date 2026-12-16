@@ -5,8 +5,10 @@ import { getUserFromRequest } from "~/server/session";
 
 type ConversationRow = {
   other_id: string;
+  name: string;
   username: string;
   avatar: string | null;
+  location: string | null;
   verified: boolean;
   content: string;
   created_at: string;
@@ -35,8 +37,10 @@ export async function GET(request: Request) {
       )
       SELECT
         latest.other_id,
+        u.name,
         u.username,
         u.avatar,
+        u.location,
         u.verified,
         latest.content,
         latest.created_at,
@@ -53,8 +57,10 @@ export async function GET(request: Request) {
     `);
     const conversations = Array.from(rows).map((row) => ({
       userId: row.other_id,
+      name: row.name,
       username: row.username,
       avatar: row.avatar,
+      location: row.location,
       verified: row.verified,
       lastMessage: row.content,
       lastMessageAt: row.created_at,

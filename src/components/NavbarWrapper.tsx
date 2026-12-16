@@ -1,14 +1,18 @@
 "use client";
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { Menu, X } from "lucide-react";
+import { CheckCheck, Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { Input } from "~/components/ui/input";
+import { CountryLabel } from "~/components/CountryLabel";
+import { DirectMessagesPanel } from "~/components/DirectMessagesPanel";
+import { IconButton } from "~/components/ui/icon-button";
 import { ScrollArea } from "~/components/ui/scroll-area";
+import { Tooltip } from "~/components/ui/tooltip";
 import { signOut, useSession } from "~/lib/auth-client";
+import { getDisplayName } from "~/lib/user";
 import { cn } from "~/lib/utils";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -204,13 +208,14 @@ function NotificationsPanel({
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-primary">Notificări</h2>
         {hasUnread && (
-          <button
-            type="button"
+          <IconButton
+            label="Marchează toate citite"
+            variant="ghost"
+            size="sm"
             onClick={onMarkAllRead}
-            className="text-xs font-semibold text-primary hover:underline"
           >
-            Marchează toate citite
-          </button>
+            <CheckCheck />
+          </IconButton>
         )}
       </div>
       <ScrollArea className={scrollClassName}>
@@ -239,8 +244,8 @@ function NotificationsPanel({
 }
 
 export function NavbarWrapper() {
-  const [searchInput, setSearchInput] = useState("");
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const [isMessagesOpen, setIsMessagesOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -316,41 +321,27 @@ export function NavbarWrapper() {
   const hasUnread = notifications.some((n) => !n.isRead);
   const avatarUrl = user?.avatar ?? user?.image ?? "/default-avatar.png";
   const initial =
-    (user?.username ?? user?.name)?.[0]?.toUpperCase() ?? "U";
+    getDisplayName(user?.name, user?.username)[0]?.toUpperCase() ?? "U";
 
   return (
     <>
-      <nav className="sticky top-0 z-40 border-b border-primary/30 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:gap-4 lg:px-6">
-          <div className="flex w-full items-center justify-between gap-3 lg:w-auto">
-            <Link href="/feed" aria-label="NUVTRA" className="shrink-0 transition-transform duration-200 hover:scale-[1.03]">
-              <div className="w-28 lg:w-36">
+      <nav
+        data-app-nav
+        className="fixed inset-y-0 right-0 z-40 hidden w-20 flex-col items-center justify-between border-l border-primary/30 bg-background/95 py-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:flex"
+      >
+        <div className="flex flex-col items-center gap-6">
+          <Tooltip label="Acasă" side="left">
+            <Link
+              href="/feed"
+              aria-label="NUVTRA"
+              className="shrink-0 transition-transform duration-200 hover:scale-[1.05]"
+            >
+              <div className="w-12">
                 <NuvtraSVG />
               </div>
             </Link>
-            <button
-              type="button"
-              aria-label="Deschide meniul"
-              aria-expanded={isMenuOpen}
-              onClick={() => setIsMenuOpen(true)}
-              className="relative flex h-10 w-10 items-center justify-center rounded-md border border-primary/30 text-primary transition-all duration-200 hover:bg-primary/10 active:scale-95 lg:hidden"
-            >
-              <Menu className="h-5 w-5" />
-              {hasUnread && (
-                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
-              )}
-            </button>
-          </div>
-
-          <div className="hidden min-w-0 flex-1 justify-center lg:flex">
-            <SearchInput
-              mediaQuery="w-full max-w-xs lg:max-w-sm"
-              searchInput={searchInput}
-              setSearchInput={setSearchInput}
-            />
-          </div>
-
-          <div className="hidden items-center gap-1.5 lg:flex">
+          </Tooltip>
+          <div className="flex flex-col items-center gap-2">
             <NavIconLink href="/feed" label="Acasă">
               <HomeIconSVG />
             </NavIconLink>
@@ -365,79 +356,146 @@ export function NavbarWrapper() {
             <NavIconLink href="/creator" label="Creator Studio">
               <CreatorIconSVG />
             </NavIconLink>
-            <NavIconLink href="/messages" label="Mesaje">
-              <MessageIconSVG />
-            </NavIconLink>
+            <Tooltip label="Mesaje" side="left">
+              <button
+                type="button"
+                aria-label="Mesaje"
+                aria-expanded={isMessagesOpen}
+                onClick={() => setIsMessagesOpen((prev) => !prev)}
+                className={cn(
+                  "flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-95 [&_svg]:h-5 [&_svg]:w-5",
+                  isMessagesOpen && "bg-primary/15",
+                )}
+              >
+                <MessageIconSVG />
+              </button>
+            </Tooltip>
             <NavIconLink href="/saved" label="Postări salvate">
               <BookmarkIconSVG />
             </NavIconLink>
-            <ThemeToggle />
-            <PopoverPrimitive.Root
-              open={isNotificationsOpen}
-              onOpenChange={setIsNotificationsOpen}
-            >
+          </div>
+        </div>
+
+        <div className="flex flex-col items-center gap-2">
+          <ThemeToggle tooltipSide="left" />
+          <PopoverPrimitive.Root
+            open={isNotificationsOpen}
+            onOpenChange={setIsNotificationsOpen}
+          >
+            <Tooltip label="Notificări" side="left">
               <PopoverPrimitive.Trigger asChild>
                 <button
-                  className="relative rounded-md p-1.5 hover:bg-primary/10"
-                  aria-label="notifications"
+                  type="button"
+                  className="relative rounded-xl p-2.5 hover:bg-primary/10"
+                  aria-label="Notificări"
                 >
                   <BellIconSVG />
                   {hasUnread && (
-                    <span className="absolute right-1 top-1 h-2 w-2 rounded-full bg-primary" />
+                    <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
                   )}
                 </button>
               </PopoverPrimitive.Trigger>
-              <PopoverPrimitive.Portal>
-                <PopoverPrimitive.Content
-                  align="end"
-                  sideOffset={8}
-                  className={cn(
-                    "z-50 w-80 max-w-[calc(100vw-2rem)] rounded-lg border bg-background p-4 shadow-md outline-none",
-                    "data-[state=open]:animate-in data-[state=closed]:animate-out",
-                    "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-                    "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
-                    "data-[side=bottom]:slide-in-from-top-2",
-                    "data-[side=top]:slide-in-from-bottom-2",
-                  )}
-                >
-                  <NotificationsPanel
-                    notifications={notifications}
-                    isLoading={isLoading}
-                    onMarkAllRead={() => void handleMarkAllRead()}
-                    onClose={() => setIsNotificationsOpen(false)}
-                  />
-                  <PopoverPrimitive.Arrow className="fill-border" />
-                </PopoverPrimitive.Content>
-              </PopoverPrimitive.Portal>
-            </PopoverPrimitive.Root>
+            </Tooltip>
+            <PopoverPrimitive.Portal>
+              <PopoverPrimitive.Content
+                side="left"
+                align="end"
+                sideOffset={8}
+                className={cn(
+                  "z-50 w-80 max-w-[calc(100vw-2rem)] rounded-lg border border-primary/30 bg-background p-4 shadow-md outline-none",
+                  "data-[state=open]:animate-in data-[state=closed]:animate-out",
+                  "data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+                  "data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+                  "data-[side=bottom]:slide-in-from-top-2",
+                  "data-[side=top]:slide-in-from-bottom-2",
+                  "data-[side=left]:slide-in-from-right-2",
+                  "data-[side=right]:slide-in-from-left-2",
+                )}
+              >
+                <NotificationsPanel
+                  notifications={notifications}
+                  isLoading={isLoading}
+                  onMarkAllRead={() => void handleMarkAllRead()}
+                  onClose={() => setIsNotificationsOpen(false)}
+                />
+                <PopoverPrimitive.Arrow className="fill-background" />
+              </PopoverPrimitive.Content>
+            </PopoverPrimitive.Portal>
+          </PopoverPrimitive.Root>
+          <Tooltip label="Deconectare" side="left">
             <button
-              aria-label="logout"
+              type="button"
+              aria-label="Deconectare"
               onClick={() => void handleLogout()}
-              className="rounded-md p-1.5 hover:bg-primary/10"
+              className="rounded-xl p-2 hover:bg-primary/10"
             >
               <LogoutIconSVG />
             </button>
+          </Tooltip>
+          <Tooltip label="Profilul meu" side="left">
             <Link
-              href="/settings"
-              aria-label="Setări profil"
-              className="relative ml-1 block h-10 w-10"
+              href={user?.id ? `/user/${user.id}` : "/feed"}
+              aria-label="Profilul meu"
+              className="relative block h-10 w-10"
             >
               <Avatar>
                 <AvatarImage src={avatarUrl} alt="Profile" />
                 <AvatarFallback>{initial}</AvatarFallback>
               </Avatar>
             </Link>
-          </div>
-
-          <div className="w-full lg:hidden">
-            <SearchInput
-              mediaQuery="w-full"
-              searchInput={searchInput}
-              setSearchInput={setSearchInput}
-            />
-          </div>
+          </Tooltip>
         </div>
       </nav>
+
+      <nav
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-primary/30 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="mx-auto flex h-16 max-w-lg items-center justify-around px-2">
+          <MobileBottomLink href="/feed" label="Acasă">
+            <HomeIconSVG />
+          </MobileBottomLink>
+          <MobileBottomLink href="/search" label="Căutare">
+            <SearchIconSVG />
+          </MobileBottomLink>
+          <MobileBottomLink href="/creator" label="Creator Studio">
+            <CreatorIconSVG />
+          </MobileBottomLink>
+          <MobileBottomLink href="/messages" label="Mesaje">
+            <MessageIconSVG />
+          </MobileBottomLink>
+          <MobileBottomLink href="/saved" label="Postări salvate">
+            <BookmarkIconSVG />
+          </MobileBottomLink>
+          <button
+            type="button"
+            aria-label="Deschide meniul"
+            aria-expanded={isMenuOpen}
+            onClick={() => setIsMenuOpen(true)}
+            className="relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-90"
+          >
+            <Menu className="h-6 w-6 text-accent" />
+            {hasUnread && (
+              <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
+            )}
+          </button>
+          <Link
+            href={user?.id ? `/user/${user.id}` : "/feed"}
+            aria-label="Profilul meu"
+            className="relative flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-primary/40 transition-transform active:scale-95"
+          >
+            <Avatar className="h-8 w-8">
+              <AvatarImage src={avatarUrl} alt="Profile" />
+              <AvatarFallback>{initial}</AvatarFallback>
+            </Avatar>
+          </Link>
+        </div>
+      </nav>
+
+      <DirectMessagesPanel
+        open={isMessagesOpen}
+        onClose={() => setIsMessagesOpen(false)}
+      />
 
       {isMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
@@ -455,22 +513,30 @@ export function NavbarWrapper() {
                   <AvatarFallback>{initial}</AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">
-                  <p className="truncate font-semibold">
-                    {user?.username ?? user?.name ?? "Utilizator"}
+                  <p className="flex items-center gap-1.5 truncate font-semibold">
+                    {getDisplayName(user?.name, user?.username) || "Utilizator"}
+                    {user?.location && (
+                      <CountryLabel location={user.location} showName={false} />
+                    )}
+                  </p>
+                  <p className="truncate text-xs text-text-muted">
+                    @{user?.username ?? ""}
                   </p>
                   <p className="truncate text-xs text-text-muted">
                     {user?.email ?? ""}
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                aria-label="Închide meniul"
-                onClick={() => setIsMenuOpen(false)}
-                className="rounded-md border border-primary/30 p-2 text-primary"
-              >
-                <X className="h-5 w-5" />
-              </button>
+              <Tooltip label="Închide meniul" side="left">
+                <button
+                  type="button"
+                  aria-label="Închide meniul"
+                  onClick={() => setIsMenuOpen(false)}
+                  className="rounded-md border border-primary/30 p-2 text-primary"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </Tooltip>
             </div>
 
             <div className="flex flex-col gap-1">
@@ -498,7 +564,7 @@ export function NavbarWrapper() {
             <div className="mt-auto flex flex-col gap-2 border-t border-primary/20 pt-4">
               <div className="flex items-center justify-between rounded-md px-2 py-1.5">
                 <span className="text-sm font-medium">Temă</span>
-                <ThemeToggle />
+                <ThemeToggle tooltipSide="left" />
               </div>
               <button
                 type="button"
@@ -526,11 +592,32 @@ function NavIconLink({
   children: React.ReactNode;
 }) {
   return (
+    <Tooltip label={label} side="left">
+      <Link
+        href={href}
+        aria-label={label}
+        className="flex h-11 w-11 items-center justify-center rounded-xl transition-colors hover:bg-primary/10 active:scale-95 [&_svg]:h-5 [&_svg]:w-5"
+      >
+        {children}
+      </Link>
+    </Tooltip>
+  );
+}
+
+function MobileBottomLink({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
     <Link
       href={href}
       aria-label={label}
-      title={label}
-      className="flex h-9 w-9 items-center justify-center rounded-md transition-colors hover:bg-primary/10 [&_svg]:h-5 [&_svg]:w-5"
+      className="flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-90 [&_svg]:h-6 [&_svg]:w-6"
     >
       {children}
     </Link>
@@ -561,41 +648,6 @@ function MobileNavLink({
     </Link>
   );
 }
-
-const SearchInput = ({
-  mediaQuery,
-  searchInput,
-  setSearchInput,
-}: {
-  mediaQuery: string;
-  searchInput: string;
-  setSearchInput: React.Dispatch<React.SetStateAction<string>>;
-}) => {
-  const router = useRouter();
-  const handleSearchSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (searchInput.length > 0) {
-      router.push(`/search?q=${encodeURIComponent(searchInput)}`);
-    }
-  };
-  return (
-    <div className={cn("relative w-full", mediaQuery)}>
-      <form
-        onSubmit={handleSearchSubmit}
-        className="flex w-full flex-col items-center justify-center gap-2"
-      >
-        <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary"></div>
-        <Input
-          placeholder="Caută..."
-          aria-label="Caută"
-          className="relative m-[1px] w-[calc(100%-2px)] bg-background"
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-        />
-      </form>
-    </div>
-  );
-};
 
 const HomeIconSVG = () => {
   return (

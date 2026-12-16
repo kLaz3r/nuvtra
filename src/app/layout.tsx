@@ -1,8 +1,9 @@
 import "~/styles/globals.css";
 
-import { type Metadata } from "next";
+import { type Metadata, type Viewport } from "next";
 import Script from "next/script";
-import { NavbarWrapper } from "~/components/NavbarWrapper";
+import { AppShell } from "~/components/AppShell";
+import { ServiceWorkerManager } from "~/components/ServiceWorkerManager";
 import { ThemeProvider } from "~/components/theme-provider";
 
 export const metadata: Metadata = {
@@ -10,17 +11,18 @@ export const metadata: Metadata = {
   description: "Nuvtra | Legaturi fara limite",
   icons: [{ rel: "icon", url: "/favicon.ico" }],
   manifest: "/manifest.json",
-  themeColor: "#000000",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
     title: "NUVTRA",
   },
-  viewport: {
-    width: "device-width",
-    initialScale: 1,
-    maximumScale: 1,
-  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#05090a",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 export default function RootLayout({
@@ -38,7 +40,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-title" content="NUVTRA" />
         <meta name="format-detection" content="telephone=no" />
         <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="msapplication-TileColor" content="#000000" />
+        <meta name="msapplication-TileColor" content="#05090a" />
         <meta name="msapplication-tap-highlight" content="no" />
         <link rel="apple-touch-icon" href="/icons/icon-192x192.png" />
         <Script
@@ -54,9 +56,8 @@ export default function RootLayout({
           enableSystem
           disableTransitionOnChange
         >
-          <NavbarWrapper />
-          {children}
-          <Script src="/sw-register.js" strategy="lazyOnload" />
+          <AppShell>{children}</AppShell>
+          <ServiceWorkerManager />
         </ThemeProvider>
       </body>
     </html>

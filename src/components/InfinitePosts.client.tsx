@@ -22,6 +22,7 @@ export type PostType = {
   hashtags?: string[];
   author?: {
     id: string;
+    name?: string | null;
     username: string;
     avatar: string | null;
     email: string;
@@ -37,6 +38,7 @@ export type PostType = {
     authorId: string;
     author?: {
       id: string;
+      name?: string | null;
       username: string;
       avatar: string | null;
       location: string | null;
@@ -150,6 +152,7 @@ export default function InfinitePosts({
               author: author
                 ? {
                     id: author.id,
+                    name: author.name,
                     username: author.username,
                     email: author.email,
                     bio: author.bio,
@@ -160,6 +163,7 @@ export default function InfinitePosts({
                   }
                 : {
                     id: "",
+                    name: "",
                     username: "",
                     email: "",
                     bio: "",
@@ -176,6 +180,7 @@ export default function InfinitePosts({
                 postId: post.id,
                 author: {
                   id: comment.author?.id ?? "",
+                  name: comment.author?.name ?? "",
                   username: comment.author?.username ?? "",
                   avatar: comment.author?.avatar ?? null,
                   location: comment.author?.location ?? null,

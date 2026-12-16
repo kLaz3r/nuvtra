@@ -2,6 +2,8 @@ import { eq } from "drizzle-orm";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CountryLabel } from "~/components/CountryLabel";
+import { getDisplayName } from "~/lib/user";
 import { db } from "~/server/db";
 import { follows, users } from "~/server/db/schema";
 
@@ -39,7 +41,9 @@ export default async function FollowingPage({
 
   return (
     <main className="flex min-h-screen flex-col items-center p-4">
-      <h1 className="mb-8 text-4xl font-bold">{user.username} Urmărește</h1>
+      <h1 className="mb-8 text-4xl font-bold">
+        {getDisplayName(user.name, user.username)} Urmărește
+      </h1>
       {validFollowing.length === 0 ? (
         <p>Acest utilizator nu urmează pe nimeni.</p>
       ) : (
@@ -48,7 +52,7 @@ export default async function FollowingPage({
             <Link
               key={following!.id}
               href={`/user/${following!.id}`}
-              className="flex items-center gap-4 rounded p-2 hover:bg-neutral-800"
+              className="flex items-center gap-4 rounded-lg border border-primary/20 bg-background p-3 transition-colors hover:border-primary/50 hover:bg-primary/5"
             >
               <Image
                 src={following!.avatar ?? "/default-avatar.png"}
@@ -57,11 +61,16 @@ export default async function FollowingPage({
                 height={60}
                 className="rounded-full"
               />
-              <div>
-                <h2 className="text-xl font-medium">{following!.username}</h2>
+              <div className="min-w-0">
+                <h2 className="truncate text-xl font-medium">
+                  {getDisplayName(following!.name, following!.username)}
+                </h2>
+                <p className="text-xs text-text-muted">
+                  @{following!.username}
+                </p>
                 {following!.location && (
-                  <p className="text-sm text-neutral-500">
-                    {following!.location}
+                  <p className="text-sm text-text-muted">
+                    <CountryLabel location={following!.location} />
                   </p>
                 )}
               </div>

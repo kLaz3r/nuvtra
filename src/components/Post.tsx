@@ -1,14 +1,18 @@
 import Image from "next/image";
+import { CountryLabel } from "~/components/CountryLabel";
 import { PostViewTracker } from "~/components/PostViewTracker";
+import { PostTimestamp } from "~/components/PostTimestamp";
 import InteractionButtons from "~/components/InteractionButtons.client";
 import { PostActions } from "~/components/PostActions";
 import { PostUtilityActions } from "~/components/PostUtilityActions";
 import { RichText } from "~/components/RichText";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { getDisplayName } from "~/lib/user";
 
 export type User = {
   id: string;
+  name?: string | null;
   username: string;
   email: string;
   bio: string | null;
@@ -40,6 +44,7 @@ export type Post = {
     author: {
       location: string | null;
       id: string;
+      name?: string | null;
       username: string;
       avatar: string | null;
       verified?: boolean;
@@ -71,33 +76,38 @@ export const Post = ({
         : [];
 
   return (
-    <div className="flex min-h-32 w-full max-w-[500px] animate-fade-up flex-col items-start justify-start gap-4 rounded-lg border border-transparent bg-background p-4 shadow-post transition-all duration-300 hover:border-primary/25 hover:shadow-[0_10px_45px_-14px_rgba(235,94,40,0.5)] sm:p-6 md:max-w-[650px]">
+    <div className="flex min-h-32 w-full max-w-[500px] animate-fade-up flex-col items-start justify-start gap-4 rounded-lg border border-transparent bg-background p-4 shadow-post transition-all duration-300 hover:border-primary/25 hover:shadow-[0_10px_45px_-14px_rgba(29,183,237,0.45)] sm:p-6 md:max-w-[650px]">
       {trackView && <PostViewTracker postId={post.id} />}
-      <div className="flex w-full flex-wrap items-center justify-between gap-2">
+      <div className="flex w-full items-center gap-3">
         <a href={`/user/${post.author.id}`} className="flex min-w-0 items-center gap-3">
           <Avatar>
             <AvatarImage src={post.author.avatar ?? "/default-avatar.png"} />
-            <AvatarFallback>{post.author.username[0]}</AvatarFallback>
+            <AvatarFallback>
+              {getDisplayName(post.author.name, post.author.username)[0]}
+            </AvatarFallback>
           </Avatar>
-          <div className="flex items-center gap-1.5">
-            <h2 className="truncate text-base font-semibold sm:text-lg">{post.author.username}</h2>
-            {post.author.verified && <VerifiedBadge />}
+          <div className="flex min-w-0 flex-col">
+            <div className="flex items-center gap-1.5">
+              <h2 className="truncate text-base font-semibold sm:text-lg">
+                {getDisplayName(post.author.name, post.author.username)}
+              </h2>
+              {post.author.verified && <VerifiedBadge />}
+            </div>
+            <div className="flex items-center gap-1.5 text-xs text-text-muted">
+              <span className="truncate">@{post.author.username}</span>
+              {post.author.location && (
+                <CountryLabel
+                  location={post.author.location}
+                  showName={false}
+                />
+              )}
+            </div>
           </div>
         </a>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <PostActions
-            postId={post.id}
-            content={post.content}
-            authorId={post.author.id}
-            pinned={post.pinned ?? false}
-          />
-          <InteractionButtons
-            likes={post.likes}
-            postId={post.id}
-            commentsNum={commentsCount}
-            mediaQuery="hidden md:flex"
-          />
-        </div>
+        <PostTimestamp
+          createdAt={post.createdAt}
+          className="ml-auto shrink-0"
+        />
       </div>
       {[post.suggested, post.pinned].some(Boolean) && (
         <div className="flex flex-wrap gap-2">
@@ -147,18 +157,26 @@ export const Post = ({
           ))}
         </div>
       )}
-      <div className="flex w-full items-center justify-between gap-2">
-        <PostUtilityActions
+      <div className="flex w-full flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <InteractionButtons
+            likes={post.likes}
+            postId={post.id}
+            commentsNum={commentsCount}
+            mediaQuery=""
+          />
+          <PostUtilityActions
+            postId={post.id}
+            initialSaved={post.saved ?? false}
+          />
+        </div>
+        <PostActions
           postId={post.id}
-          initialSaved={post.saved ?? false}
+          content={post.content}
+          authorId={post.author.id}
+          pinned={post.pinned ?? false}
         />
       </div>
-      <InteractionButtons
-        likes={post.likes}
-        postId={post.id}
-        commentsNum={commentsCount}
-        mediaQuery="md:hidden"
-      />
     </div>
   );
 };

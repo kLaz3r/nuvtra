@@ -1,7 +1,9 @@
 "use client";
 
+import { Loader2, UserMinus, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { IconButton } from "~/components/ui/icon-button";
 import { useSession } from "~/lib/auth-client";
 
 interface FollowButtonProps
@@ -80,14 +82,25 @@ export default function FollowButton({
     return null;
   }
 
+  const label = isLoading ? "Loading..." : isFollowing ? "Nu urmari" : "Urmărește";
+
   return (
-    <button
-      className={`rounded-md bg-gradient-to-r from-primary to-secondary px-6 py-2 text-lg font-semibold text-white transition-transform hover:scale-105 disabled:opacity-50 ${className}`}
+    <IconButton
+      label={label}
+      variant="primary"
+      size="md"
+      className={className}
       onClick={handleToggleFollow}
       disabled={isLoading}
       {...props}
     >
-      {isLoading ? "Loading..." : isFollowing ? "Nu urmari" : "Urmărește"}
-    </button>
+      {isLoading ? (
+        <Loader2 className="animate-spin" />
+      ) : isFollowing ? (
+        <UserMinus />
+      ) : (
+        <UserPlus />
+      )}
+    </IconButton>
   );
 }

@@ -1,21 +1,23 @@
 "use client";
 
+import { Loader2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Button } from "~/components/ui/button";
+import { CountrySelect } from "~/components/CountrySelect";
+import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { signUp } from "~/lib/auth-client";
-import { cn } from "~/lib/utils";
 
 const SignUpPage = () => {
   const router = useRouter();
   const [formData, setFormData] = useState({
     username: "",
+    name: "",
     email: "",
     password: "",
-    location: "Romania",
+    location: "RO",
     bio: "",
   });
   const [error, setError] = useState<string | null>(null);
@@ -26,11 +28,12 @@ const SignUpPage = () => {
     setError(null);
     setIsLoading(true);
     try {
+      const handle = formData.username.trim().toLowerCase();
       const { error: signUpError } = await signUp.email({
         email: formData.email,
         password: formData.password,
-        name: formData.username,
-        username: formData.username,
+        name: formData.name.trim() || handle,
+        username: handle,
         location: formData.location,
         bio: formData.bio,
       });
@@ -61,20 +64,36 @@ const SignUpPage = () => {
       <div className="text-2xl font-semibold">Creează-ți contul NUVTRA.</div>
       <form
         onSubmit={(e) => void handleSubmit(e)}
-        className="mt-6 flex w-full flex-col items-center justify-center gap-4"
+        className="mt-6 flex w-full max-w-2xl flex-col items-center justify-center gap-4"
       >
-        <div className="flex flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Nume de utilizator</h1>
+        <div className="flex w-full flex-col items-start justify-start gap-2">
+          <h1 className="text-2xl font-semibold">Handle</h1>
           <StyledInput
-            placeholder="username"
+            placeholder="handle"
             className="w-full"
             value={formData.username}
             onChange={handleChange("username")}
             required
+            pattern="[A-Za-z0-9_.]{3,50}"
+            title="3-50 caractere: litere, cifre, underscore sau punct"
+          />
+          <p className="text-sm text-text-muted">
+            Unic și permanent. Litere, cifre, underscore sau punct.
+          </p>
+        </div>
+
+        <div className="flex w-full flex-col items-start justify-start gap-2">
+          <h1 className="text-2xl font-semibold">Nume afișat</h1>
+          <StyledInput
+            placeholder="Numele tău"
+            className="w-full"
+            value={formData.name}
+            onChange={handleChange("name")}
+            required
           />
         </div>
 
-        <div className="flex flex-col items-start justify-start gap-2">
+        <div className="flex w-full flex-col items-start justify-start gap-2">
           <h1 className="text-2xl font-semibold">Email</h1>
           <StyledInput
             type="email"
@@ -86,7 +105,7 @@ const SignUpPage = () => {
           />
         </div>
 
-        <div className="flex flex-col items-start justify-start gap-2">
+        <div className="flex w-full flex-col items-start justify-start gap-2">
           <h1 className="text-2xl font-semibold">Parolă</h1>
           <StyledInput
             type="password"
@@ -98,38 +117,38 @@ const SignUpPage = () => {
           />
         </div>
 
-        <div className="flex flex-col items-start justify-start gap-2">
-          <h1 className="text-2xl font-semibold">Locatie</h1>
-          <StyledInput
-            placeholder="Locatie"
-            className="w-full"
+        <div className="flex w-full flex-col items-start justify-start gap-2">
+          <h1 className="text-2xl font-semibold">Țară</h1>
+          <CountrySelect
             value={formData.location}
-            onChange={handleChange("location")}
+            onChange={(location) =>
+              setFormData((prev) => ({ ...prev, location }))
+            }
+            className="w-full"
           />
         </div>
 
-        <div className="flex w-full max-w-96 flex-col items-start justify-start gap-2">
+        <div className="flex w-full flex-col items-start justify-start gap-2">
           <h1 className="text-2xl font-semibold">Bio</h1>
-          <div className="relative w-full">
-            <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary"></div>
-            <Textarea
-              className="relative m-[1px] min-h-32 w-[calc(100%-2px)] bg-background"
-              value={formData.bio}
-              onChange={handleChange("bio")}
-            />
-          </div>
+          <Textarea
+            className="min-h-32 w-full border border-solid border-primary/40 bg-background"
+            value={formData.bio}
+            onChange={handleChange("bio")}
+          />
         </div>
 
         {error && <p className="text-sm text-error">{error}</p>}
 
-        <div className="mt-2 flex w-full max-w-96 items-center justify-end">
-          <Button
+        <div className="mt-2 flex w-full items-center justify-end">
+          <IconButton
             type="submit"
+            label={isLoading ? "Se creează..." : "Salveaza"}
+            variant="primary"
+            size="lg"
             disabled={isLoading}
-            className="bg-primary px-8 py-6 text-xl font-bold text-background hover:bg-primary/80"
           >
-            {isLoading ? "Se creează..." : "Salveaza"}
-          </Button>
+            {isLoading ? <Loader2 className="animate-spin" /> : <UserPlus />}
+          </IconButton>
         </div>
       </form>
       <p className="text-lg">
@@ -149,6 +168,8 @@ const StyledInput = ({
   onChange,
   type = "text",
   required = false,
+  pattern,
+  title,
 }: {
   placeholder: string;
   className: string;
@@ -156,19 +177,20 @@ const StyledInput = ({
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   type?: string;
   required?: boolean;
+  pattern?: string;
+  title?: string;
 }) => {
   return (
-    <div className={cn("relative w-full md:w-96", className)}>
-      <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary"></div>
-      <Input
-        type={type}
-        required={required}
-        placeholder={placeholder}
-        className="relative m-[1px] w-[calc(100%-2px)] bg-background"
-        value={value}
-        onChange={onChange}
-      />
-    </div>
+    <Input
+      type={type}
+      required={required}
+      placeholder={placeholder}
+      pattern={pattern}
+      title={title}
+      className={`border border-primary/40 bg-background ${className}`}
+      value={value}
+      onChange={onChange}
+    />
   );
 };
 

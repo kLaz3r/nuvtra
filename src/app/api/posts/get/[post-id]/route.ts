@@ -23,6 +23,7 @@ export async function GET(request: Request, context: { params: Promise<{ "post-i
         author: {
           columns: {
             id: true,
+            name: true,
             username: true,
             avatar: true,
             location: true,
@@ -38,6 +39,7 @@ export async function GET(request: Request, context: { params: Promise<{ "post-i
             author: {
               columns: {
                 id: true,
+                name: true,
                 username: true,
                 avatar: true,
                 location: true,

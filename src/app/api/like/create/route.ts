@@ -53,7 +53,7 @@ export async function POST(req: Request) {
         type: "LIKE",
         userId: post.author.id,
         createdById: userId,
-        message: `${currentUser.username ?? currentUser.name} a apreciat postarea ta`,
+        message: `${currentUser.name?.trim() || currentUser.username} a apreciat postarea ta`,
         postId: postId,
       });
     }

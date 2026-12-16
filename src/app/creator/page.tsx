@@ -1,7 +1,9 @@
 "use client";
 
+import { Pin, PinOff, Send, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { IconButton } from "~/components/ui/icon-button";
 
 type PostStat = {
   id: string;
@@ -236,33 +238,36 @@ export default function CreatorPage() {
                   <p className="text-text-muted">Salvări</p>
                 </div>
               </div>
-              <div className="flex flex-wrap justify-end gap-2 text-xs">
+              <div className="flex flex-wrap justify-end gap-2">
                 {post.status !== "published" && (
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Publică acum"
+                    variant="primary"
+                    size="sm"
                     disabled={pendingId === post.id}
                     onClick={() => void handlePublish(post.id)}
-                    className="rounded-md bg-primary px-3 py-1 font-bold text-background disabled:opacity-50"
                   >
-                    Publică acum
-                  </button>
+                    <Send />
+                  </IconButton>
                 )}
-                <button
-                  type="button"
+                <IconButton
+                  label={post.pinned ? "Anulează fixarea" : "Fixează"}
+                  variant="outline"
+                  size="sm"
                   disabled={pendingId === post.id}
                   onClick={() => void handlePin(post)}
-                  className="rounded-md border border-primary px-3 py-1 font-semibold text-primary disabled:opacity-50"
                 >
-                  {post.pinned ? "Anulează fixarea" : "Fixează"}
-                </button>
-                <button
-                  type="button"
+                  {post.pinned ? <PinOff /> : <Pin />}
+                </IconButton>
+                <IconButton
+                  label="Șterge"
+                  variant="destructive"
+                  size="sm"
                   disabled={pendingId === post.id}
                   onClick={() => void handleDelete(post.id)}
-                  className="rounded-md border border-red-500/60 px-3 py-1 font-semibold text-red-400 disabled:opacity-50"
                 >
-                  Șterge
-                </button>
+                  <Trash2 />
+                </IconButton>
               </div>
             </div>
           ))

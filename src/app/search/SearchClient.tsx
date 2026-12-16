@@ -1,11 +1,15 @@
 "use client";
 
+import { ChevronDown, Loader2, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { type Post, Post as PostComponent, type User } from "~/components/Post";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { CountryLabel } from "~/components/CountryLabel";
+import { IconButton } from "~/components/ui/icon-button";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { Input } from "~/components/ui/input";
+import { getDisplayName } from "~/lib/user";
 
 type UsersResponse = { users: User[]; nextCursor: string | null };
 
@@ -18,6 +22,7 @@ type RawPost = {
   timestamp: string;
   author: {
     id: string;
+    name?: string | null;
     username: string;
     email: string;
     bio: string | null;
@@ -33,6 +38,7 @@ type RawPost = {
     authorId: string;
     author: {
       id: string;
+      name?: string | null;
       username: string;
       avatar: string | null;
       location: string | null;
@@ -65,6 +71,7 @@ function mapPost(raw: RawPost): Post {
       postId: raw.id,
       author: {
         id: comment.author.id,
+        name: comment.author.name,
         username: comment.author.username,
         avatar: comment.author.avatar,
         location: comment.author.location,
@@ -238,20 +245,25 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
                               src={user.avatar ?? "/default-avatar.png"}
                             />
                             <AvatarFallback className="h-12 w-12 text-xl">
-                              {user.username[0]}
+                              {getDisplayName(user.name, user.username)[0]}
                             </AvatarFallback>
                           </Avatar>
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <h3 className="font-semibold">{user.username}</h3>
+                              <h3 className="truncate font-semibold">
+                                {getDisplayName(user.name, user.username)}
+                              </h3>
                               {user.verified && <VerifiedBadge />}
                             </div>
+                            <p className="text-xs text-text-muted">
+                              @{user.username}
+                            </p>
                             {user.bio && (
                               <p className="text-muted text-sm">{user.bio}</p>
                             )}
                             {user.location && (
-                              <p className="text-sm text-gray-600">
-                                {user.location}
+                              <p className="text-sm text-text-muted">
+                                <CountryLabel location={user.location} />
                               </p>
                             )}
                           </div>
@@ -260,16 +272,26 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
                     </Link>
                   ))}
                   {usersCursor && (
-                    <button
-                      type="button"
+                    <IconButton
+                      label={
+                        loadingMoreUsers
+                          ? "Se încarcă..."
+                          : "Mai mulți utilizatori"
+                      }
+                      variant="outline"
+                      size="md"
+                      wrapperClassName="w-full"
+                      className="w-full"
                       onClick={() => void loadMoreUsers()}
                       disabled={loadingMoreUsers}
-                      className="w-full rounded-md border border-primary py-2 font-semibold text-primary disabled:opacity-50"
+                      tooltipSide="top"
                     >
-                      {loadingMoreUsers
-                        ? "Se încarcă..."
-                        : "Mai mulți utilizatori"}
-                    </button>
+                      {loadingMoreUsers ? (
+                        <Loader2 className="animate-spin" />
+                      ) : (
+                        <UserPlus />
+                      )}
+                    </IconButton>
                   )}
                 </div>
               )}
@@ -285,16 +307,26 @@ export function SearchClient({ initialQuery }: { initialQuery: string }) {
                     <PostComponent key={post.id} post={post} />
                   ))}
                   {postsCursor && (
-                    <button
-                      type="button"
+                    <IconButton
+                      label={
+                        loadingMorePosts
+                          ? "Se încarcă..."
+                          : "Mai multe postări"
+                      }
+                      variant="outline"
+                      size="md"
+                      wrapperClassName="w-full"
+                      className="w-full"
                       onClick={() => void loadMorePosts()}
                       disabled={loadingMorePosts}
-                      className="w-full rounded-md border border-primary py-2 font-semibold text-primary disabled:opacity-50"
+                      tooltipSide="top"
                     >
-                      {loadingMorePosts
-                        ? "Se încarcă..."
-                        : "Mai multe postări"}
-                    </button>
+                      {loadingMorePosts ? (
+                        <Loader2 className="animate-spin" />
+                      ) : (
+                        <ChevronDown />
+                      )}
+                    </IconButton>
                   )}
                 </div>
               )}

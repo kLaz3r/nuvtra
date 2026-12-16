@@ -14,7 +14,7 @@ export async function GET(request: Request) {
       where: (blocks, { eq }) => eq(blocks.blockerId, currentUser.id),
       with: {
         blocked: {
-          columns: { id: true, username: true, avatar: true },
+          columns: { id: true, name: true, username: true, avatar: true },
         },
       },
     });

@@ -1,12 +1,14 @@
 "use client";
 
+import { Loader2, Send, Trash2, X } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { Button } from "~/components/ui/button";
+import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/lib/auth-client";
+import { getDisplayName } from "~/lib/user";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 
 type Story = {
@@ -18,6 +20,7 @@ type Story = {
   createdAt: string;
   author: {
     id: string;
+    name?: string | null;
     username: string;
     avatar: string | null;
     verified: boolean;
@@ -115,12 +118,13 @@ export function StoriesBar() {
                   src={story.author.avatar ?? "/default-avatar.png"}
                 />
                 <AvatarFallback>
-                  {story.author.username[0]?.toUpperCase() ?? "U"}
+                  {getDisplayName(story.author.name, story.author.username)[0]?.toUpperCase() ??
+                    "U"}
                 </AvatarFallback>
               </Avatar>
             </div>
             <span className="max-w-16 truncate text-xs">
-              {story.author.username}
+              {getDisplayName(story.author.name, story.author.username)}
             </span>
           </button>
         ))}
@@ -158,20 +162,25 @@ export function StoriesBar() {
             />
             {error && <p className="text-sm text-error">{error}</p>}
             <div className="flex justify-end gap-2">
-              <button
-                type="button"
+              <IconButton
+                label="Anulează"
+                variant="outline"
+                size="md"
+                tooltipSide="top"
                 onClick={() => setIsCreateOpen(false)}
-                className="rounded-md border border-primary px-4 py-2 font-semibold text-primary"
               >
-                Anulează
-              </button>
-              <Button
+                <X />
+              </IconButton>
+              <IconButton
                 type="submit"
+                label={isPosting ? "Se postează..." : "Publică"}
+                variant="primary"
+                size="md"
                 disabled={isPosting || !imageUrl}
-                className="bg-primary font-bold text-background"
+                tooltipSide="top"
               >
-                {isPosting ? "Se postează..." : "Publică"}
-              </Button>
+                {isPosting ? <Loader2 className="animate-spin" /> : <Send />}
+              </IconButton>
             </div>
           </form>
         </div>
@@ -193,31 +202,44 @@ export function StoriesBar() {
                     src={selected.author.avatar ?? "/default-avatar.png"}
                   />
                   <AvatarFallback>
-                    {selected.author.username[0] ?? "U"}
+                    {getDisplayName(
+                      selected.author.name,
+                      selected.author.username,
+                    )[0] ?? "U"}
                   </AvatarFallback>
                 </Avatar>
-                <span className="flex items-center gap-1 font-semibold">
-                  {selected.author.username}
-                  {selected.author.verified && <VerifiedBadge />}
+                <span className="flex flex-col">
+                  <span className="flex items-center gap-1 font-semibold">
+                    {getDisplayName(
+                      selected.author.name,
+                      selected.author.username,
+                    )}
+                    {selected.author.verified && <VerifiedBadge />}
+                  </span>
+                  <span className="text-xs text-text-muted">
+                    @{selected.author.username}
+                  </span>
                 </span>
               </div>
               <div className="flex items-center gap-2">
                 {session?.user.id === selected.authorId && (
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Șterge"
+                    variant="destructive"
+                    size="sm"
                     onClick={() => void handleDelete(selected.id)}
-                    className="text-xs font-semibold text-red-400 hover:underline"
                   >
-                    Șterge
-                  </button>
+                    <Trash2 />
+                  </IconButton>
                 )}
-                <button
-                  type="button"
+                <IconButton
+                  label="Închide"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setSelected(null)}
-                  className="text-sm font-semibold text-primary"
                 >
-                  Închide
-                </button>
+                  <X />
+                </IconButton>
               </div>
             </div>
             <div className="relative h-[55vh] w-full overflow-hidden rounded-md">

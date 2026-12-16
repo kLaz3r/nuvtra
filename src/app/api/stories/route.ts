@@ -16,6 +16,7 @@ export async function GET(request: Request) {
         author: {
           columns: {
             id: true,
+            name: true,
             username: true,
             avatar: true,
             verified: true,

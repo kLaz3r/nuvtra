@@ -19,6 +19,7 @@ const pgTable = pgTableCreator((name) => `nuvtra_${name}`);
 export const users = pgTable("user", {
   id: varchar("id", { length: 256 }).primaryKey().notNull().unique(),
   name: varchar("name", { length: 256 }).notNull().default(""),
+  nameChangedAt: timestamp("name_changed_at", { withTimezone: true }),
   username: varchar("username", { length: 256 }).notNull().unique(),
   email: varchar("email", { length: 256 }).notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),

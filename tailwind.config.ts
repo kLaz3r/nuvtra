@@ -7,7 +7,7 @@ export default {
   theme: {
     extend: {
       boxShadow: {
-        post: "0px 3px 30px 0px rgba(235, 94, 40, 0.25)",
+        post: "0px 3px 30px 0px rgba(153, 204, 222, 0.25)",
       },
       fontFamily: {
         sans: ["var(--font-geist-sans)", ...fontFamily.sans],
@@ -18,7 +18,7 @@ export default {
         sm: "calc(var(--radius) - 4px)",
       },
       colors: {
-        text: "rgb(var(--foreground) / <alpha-value>)",
+        text: "rgb(var(--text) / <alpha-value>)",
         accent: "rgb(var(--accent) / <alpha-value>)",
         secondary: "rgb(var(--secondary) / <alpha-value>)",
         background: "rgb(var(--background) / <alpha-value>)",

@@ -1,7 +1,22 @@
 "use client";
 
+import {
+  ArrowLeft,
+  Check,
+  Eye,
+  EyeOff,
+  RefreshCw,
+  RotateCcw,
+  ShieldCheck,
+  ShieldOff,
+  Trash2,
+  UserCog,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { IconButton, IconLink } from "~/components/ui/icon-button";
+import { getDisplayName } from "~/lib/user";
 
 type Report = {
   id: string;
@@ -18,6 +33,7 @@ type Report = {
 
 type AdminUser = {
   id: string;
+  name: string;
   username: string;
   email: string;
   verified: boolean;
@@ -107,19 +123,23 @@ export default function AdminPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-semibold">Admin Dashboard</h1>
         <div className="flex gap-2">
-          <button
-            type="button"
+          <IconButton
+            label="Reîncarcă"
+            variant="outline"
+            size="md"
             onClick={() => void load()}
-            className="rounded-md border border-primary px-4 py-2 text-sm font-semibold text-primary"
           >
-            Reîncarcă
-          </button>
-          <Link
+            <RefreshCw />
+          </IconButton>
+          <IconLink
             href="/feed"
-            className="rounded-md bg-primary px-4 py-2 text-sm font-bold text-background"
+            label="Înapoi la feed"
+            variant="primary"
+            size="md"
+            tooltipSide="left"
           >
-            Înapoi la feed
-          </Link>
+            <ArrowLeft />
+          </IconLink>
         </div>
       </div>
       {error && <p className="text-sm text-error">{error}</p>}
@@ -189,28 +209,27 @@ export default function AdminPage() {
                 {report.targetType !== "USER" && (
                   <>
                     {report.targetModeration !== "hidden" && (
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Ascunde conținutul"
+                        variant="destructive"
+                        size="sm"
                         disabled={pending === report.id}
                         onClick={() =>
-                          void post(
-                            report.id,
-                            "/api/admin/moderate",
-                            {
-                              targetType: report.targetType,
-                              targetId: report.targetId,
-                              moderationStatus: "hidden",
-                            },
-                          )
+                          void post(report.id, "/api/admin/moderate", {
+                            targetType: report.targetType,
+                            targetId: report.targetId,
+                            moderationStatus: "hidden",
+                          })
                         }
-                        className="rounded-md border border-red-500/60 px-3 py-1 font-semibold text-red-400 disabled:opacity-50"
                       >
-                        Ascunde conținutul
-                      </button>
+                        <EyeOff />
+                      </IconButton>
                     )}
                     {report.targetModeration === "hidden" && (
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Restaurează"
+                        variant="outline"
+                        size="sm"
                         disabled={pending === report.id}
                         onClick={() =>
                           void post(report.id, "/api/admin/moderate", {
@@ -219,15 +238,16 @@ export default function AdminPage() {
                             moderationStatus: "visible",
                           })
                         }
-                        className="rounded-md border border-primary px-3 py-1 font-semibold text-primary disabled:opacity-50"
                       >
-                        Restaurează
-                      </button>
+                        <Eye />
+                      </IconButton>
                     )}
                   </>
                 )}
-                <button
-                  type="button"
+                <IconButton
+                  label="Marchează revizuit"
+                  variant="primary"
+                  size="sm"
                   disabled={pending === report.id}
                   onClick={() =>
                     void post(report.id, "/api/admin/reports/update", {
@@ -235,12 +255,13 @@ export default function AdminPage() {
                       status: "reviewed",
                     })
                   }
-                  className="rounded-md bg-primary px-3 py-1 font-bold text-background disabled:opacity-50"
                 >
-                  Marchează revizuit
-                </button>
-                <button
-                  type="button"
+                  <Check />
+                </IconButton>
+                <IconButton
+                  label="Respinge"
+                  variant="ghost"
+                  size="sm"
                   disabled={pending === report.id}
                   onClick={() =>
                     void post(report.id, "/api/admin/reports/update", {
@@ -248,10 +269,9 @@ export default function AdminPage() {
                       status: "dismissed",
                     })
                   }
-                  className="rounded-md border border-primary/50 px-3 py-1 font-semibold text-text-muted disabled:opacity-50"
                 >
-                  Respinge
-                </button>
+                  <X />
+                </IconButton>
               </div>
             </div>
           ))
@@ -276,8 +296,11 @@ export default function AdminPage() {
                     href={`/user/${user.id}`}
                     className="font-semibold hover:underline"
                   >
-                    @{user.username}
+                    {getDisplayName(user.name, user.username)}
                   </Link>
+                  <span className="text-xs text-text-muted">
+                    @{user.username}
+                  </span>
                   <span className="text-xs text-text-muted">{user.email}</span>
                   {user.verified && (
                     <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
@@ -306,9 +329,11 @@ export default function AdminPage() {
                   {new Date(user.createdAt).toLocaleDateString("ro-RO")}
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2 text-xs">
-                <button
-                  type="button"
+              <div className="flex flex-wrap gap-2">
+                <IconButton
+                  label={user.verified ? "Scoate verificarea" : "Verifică"}
+                  variant="outline"
+                  size="sm"
                   disabled={pending === user.id}
                   onClick={() =>
                     void post(user.id, "/api/admin/users/update", {
@@ -316,12 +341,13 @@ export default function AdminPage() {
                       verified: !user.verified,
                     })
                   }
-                  className="rounded-md border border-primary px-3 py-1 font-semibold text-primary disabled:opacity-50"
                 >
-                  {user.verified ? "Scoate verificarea" : "Verifică"}
-                </button>
-                <button
-                  type="button"
+                  {user.verified ? <ShieldOff /> : <ShieldCheck />}
+                </IconButton>
+                <IconButton
+                  label={user.role === "admin" ? "Scoate admin" : "Fă admin"}
+                  variant="outline"
+                  size="sm"
                   disabled={pending === user.id}
                   onClick={() =>
                     void post(user.id, "/api/admin/users/update", {
@@ -329,13 +355,14 @@ export default function AdminPage() {
                       role: user.role === "admin" ? "user" : "admin",
                     })
                   }
-                  className="rounded-md border border-primary px-3 py-1 font-semibold text-primary disabled:opacity-50"
                 >
-                  {user.role === "admin" ? "Scoate admin" : "Fă admin"}
-                </button>
+                  <UserCog />
+                </IconButton>
                 {user.deletedAt ? (
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Restaurează contul"
+                    variant="primary"
+                    size="sm"
                     disabled={pending === user.id}
                     onClick={() =>
                       void post(user.id, "/api/admin/users/update", {
@@ -343,13 +370,14 @@ export default function AdminPage() {
                         restore: true,
                       })
                     }
-                    className="rounded-md bg-primary px-3 py-1 font-bold text-background disabled:opacity-50"
                   >
-                    Restaurează contul
-                  </button>
+                    <RotateCcw />
+                  </IconButton>
                 ) : (
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Șterge contul"
+                    variant="destructive"
+                    size="sm"
                     disabled={pending === user.id}
                     onClick={() => {
                       if (window.confirm(`Ștergi contul @${user.username}?`)) {
@@ -359,10 +387,9 @@ export default function AdminPage() {
                         });
                       }
                     }}
-                    className="rounded-md border border-red-500/60 px-3 py-1 font-semibold text-red-400 disabled:opacity-50"
                   >
-                    Șterge contul
-                  </button>
+                    <Trash2 />
+                  </IconButton>
                 )}
               </div>
             </div>

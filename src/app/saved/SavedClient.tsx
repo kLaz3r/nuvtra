@@ -1,7 +1,9 @@
 "use client";
 
+import { Plus, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import InfinitePosts from "~/components/InfinitePosts.client";
+import { IconButton } from "~/components/ui/icon-button";
 
 type Collection = {
   id: string;
@@ -85,14 +87,15 @@ export function SavedClient() {
               >
                 {collection.name} ({collection.itemCount})
               </button>
-              <button
-                type="button"
-                aria-label={`Șterge colecția ${collection.name}`}
+              <IconButton
+                label={`Șterge colecția ${collection.name}`}
+                variant="ghost"
+                size="sm"
+                className="h-6 w-6 text-red-400 hover:bg-red-500/10"
                 onClick={() => void handleDelete(collection.id)}
-                className="text-xs text-red-400 hover:underline"
               >
-                ×
-              </button>
+                <X />
+              </IconButton>
             </div>
           ))}
         </div>
@@ -104,12 +107,14 @@ export function SavedClient() {
             onChange={(e) => setNewName(e.target.value)}
             className="flex-1 rounded-md border border-primary/40 bg-background px-3 py-1.5 text-sm outline-none"
           />
-          <button
+          <IconButton
             type="submit"
-            className="rounded-md bg-primary px-4 py-1.5 text-sm font-bold text-background"
+            label="Creează"
+            variant="primary"
+            size="md"
           >
-            Creează
-          </button>
+            <Plus />
+          </IconButton>
         </form>
         {error && <p className="text-sm text-error">{error}</p>}
       </div>

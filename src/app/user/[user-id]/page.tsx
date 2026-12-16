@@ -1,11 +1,14 @@
+import { MessageSquare, Pencil } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CountryLabel } from "~/components/CountryLabel";
 import FollowButton from "~/components/FollowButton";
 import { ProfileViewTracker } from "~/components/ProfileViewTracker";
 import { Post } from "~/components/Post";
-import { Textarea } from "~/components/ui/textarea";
+import { ProfileFollowLists } from "~/components/ProfileFollowLists";
+import { IconLink } from "~/components/ui/icon-button";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
+import { getDisplayName } from "~/lib/user";
 import { getCachedProfile } from "~/server/profiles";
 import { getCurrentUser } from "~/server/session";
 
@@ -27,11 +30,7 @@ export default async function UserProfile({
   );
   const canViewContent =
     !user.isPrivate || currentUser?.id === user.id || isFollowing;
-  const visibleFollowers = canViewContent ? followerDetails : [];
-  const visibleFollowing = canViewContent ? followingDetails : [];
-  const visiblePosts = canViewContent
-    ? profile.posts
-    : [];
+  const visiblePosts = canViewContent ? profile.posts : [];
 
   return (
     <main className="flex min-h-screen min-w-80 flex-col items-center p-4">
@@ -48,9 +47,9 @@ export default async function UserProfile({
           />
         </div>
         <div className="flex flex-col items-start justify-start gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-4xl font-semibold md:text-6xl">
-              {user.username}
+              {getDisplayName(user.name, user.username)}
             </h1>
             {user.verified && <VerifiedBadge className="h-6 w-6" />}
             {user.isPrivate && (
@@ -59,21 +58,17 @@ export default async function UserProfile({
               </span>
             )}
           </div>
-          <h3 className="text-lg font-normal md:text-2xl">{user.location}</h3>
-          <div className="flex w-full flex-wrap items-center justify-between gap-4">
-            <h3 className="text-lg font-normal">
-              Urmaritori{" "}
-              <span className="font-semibold text-primary">
-                {profile.followerCount}
-              </span>
-            </h3>
-            <h3 className="text-lg font-normal">
-              Urmariti{" "}
-              <span className="font-semibold text-primary">
-                {profile.followingCount}
-              </span>
-            </h3>
-          </div>
+          <p className="text-base text-text-muted">@{user.username}</p>
+          <h3 className="flex items-center gap-2 text-lg font-normal md:text-2xl">
+            <CountryLabel location={user.location} />
+          </h3>
+          <ProfileFollowLists
+            followerCount={profile.followerCount}
+            followingCount={profile.followingCount}
+            followers={followerDetails}
+            following={followingDetails}
+            canViewContent={canViewContent}
+          />
           <p className="text-sm text-text-muted">
             Membru din{" "}
             {new Date(user.createdAt).toLocaleDateString("ro-RO", {
@@ -82,128 +77,91 @@ export default async function UserProfile({
             })}
           </p>
           {currentUser?.id === user.id ? (
-            <Link
+            <IconLink
               href="/settings"
-              className="mt-2 rounded-md border border-primary px-6 py-2 text-lg font-semibold text-primary hover:bg-primary/10"
+              label="Editează profilul"
+              variant="outline"
+              size="md"
+              wrapperClassName="mt-2"
+              tooltipSide="left"
             >
-              Editează profilul
-            </Link>
+              <Pencil />
+            </IconLink>
           ) : (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <FollowButton
-                followingId={user.id}
-                className="rounded-md bg-gradient-to-r from-primary to-secondary px-6 py-2 text-lg font-semibold text-white transition-transform hover:scale-105"
-              ></FollowButton>
-              <Link
+              <FollowButton followingId={user.id} />
+              <IconLink
                 href={`/messages?userId=${user.id}`}
-                className="rounded-md border border-primary px-6 py-2 text-lg font-semibold text-primary hover:bg-primary/10"
+                label="Trimite mesaj"
+                variant="outline"
+                size="md"
+                tooltipSide="left"
               >
-                Trimite mesaj
-              </Link>
+                <MessageSquare />
+              </IconLink>
             </div>
           )}
         </div>
       </div>
-      <div className="flex w-full max-w-96 flex-col items-start justify-start gap-2">
-        <h1 className="text-2xl font-semibold">Bio</h1>
-        <div className="relative w-full">
-          <div className="absolute inset-0 rounded-md bg-gradient-to-r from-primary to-secondary"></div>
-          <Textarea
-            className="relative m-[1px] min-h-32 w-[calc(100%-2px)] bg-background"
-            value={user.bio ?? "Utilizatorul nu are biografie"}
-            readOnly
-          />
-        </div>
-      </div>
-      <div className="mt-9 flex w-full max-w-96 flex-row items-start justify-between gap-4">
-        <div className="flex flex-col items-start justify-start gap-2">
-          <Link
-            href={`/user/${user.id}/followers`}
-            className="text-2xl font-semibold hover:underline"
-          >
-            Urmaritori
-          </Link>
-          <div className="flex w-full flex-wrap items-center justify-between gap-4">
-            {visibleFollowers.map((follower) => (
-              <Link key={follower.id} href={`/user/${follower.id}`}>
-                <div className="flex cursor-pointer items-center gap-2">
-                  <Image
-                    className="rounded-full"
-                    src={follower.avatar ?? "/default-avatar.png"}
-                    alt={`${follower.username}'s avatar`}
-                    width={40}
-                    height={40}
-                    sizes="40px"
-                    quality={70}
-                  />
-                  <h2 className="text-xl font-medium">{follower.username}</h2>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-col items-start justify-start gap-2">
-          <Link
-            href={`/user/${user.id}/following`}
-            className="text-2xl font-semibold hover:underline"
-          >
-            Urmariti
-          </Link>
-          <div className="flex w-full flex-wrap items-center justify-between gap-4">
-            {visibleFollowing.map((following) => (
-              <Link key={following.id} href={`/user/${following.id}`}>
-                <div className="flex cursor-pointer items-center gap-2">
-                  <Image
-                    className="rounded-full"
-                    src={following.avatar ?? "/default-avatar.png"}
-                    alt={`${following.username}'s avatar`}
-                    width={40}
-                    height={40}
-                    sizes="40px"
-                    quality={70}
-                  />
-                  <h2 className="text-xl font-medium">
-                    {following.username}
-                  </h2>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </div>
-      </div>
+      <section className="w-full max-w-2xl rounded-lg border border-primary/20 bg-background p-5 text-left shadow-post">
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-text-muted">
+          Bio
+        </h2>
+        {user.bio?.trim() ? (
+          <p className="whitespace-pre-wrap text-base leading-relaxed text-text">
+            {user.bio}
+          </p>
+        ) : (
+          <p className="text-sm italic text-text-muted">
+            Utilizatorul nu are biografie.
+          </p>
+        )}
+      </section>
       {!canViewContent && (
-        <div className="mt-6 rounded-lg border border-primary/30 px-6 py-4 text-center text-text-muted">
+        <div className="mt-4 rounded-lg border border-primary/30 px-6 py-4 text-center text-text-muted">
           Acest cont este privat. Urmărește-l pentru a-i vedea postările.
         </div>
       )}
-      <div className="mt-9 flex min-h-screen w-full flex-col items-center justify-center gap-4 bg-background px-2 py-6 text-text">
-        {visiblePosts.map((post) => (
-          <Post
+      <section className="mt-6 flex w-full max-w-[650px] flex-col items-start gap-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-text-muted">
+          Postări
+        </h2>
+        {visiblePosts.length === 0 ? (
+          <p className="w-full text-center text-sm text-text-muted">
+            Nu există postări.
+          </p>
+        ) : (
+          <div className="flex w-full flex-col items-center gap-4">
+            {visiblePosts.map((post) => (
+              <Post
             key={post.id}
-            post={{
-              id: post.id,
-              content: post.content,
-              imageUrl: post.imageUrl,
-              mediaUrls: post.mediaUrls,
-              pinned: post.pinned,
-              createdAt: new Date(post.createdAt),
-              commentsCount: post.commentsCount,
-              comments: [],
-              likes: post.likes,
-              author: {
-                id: user.id,
-                username: user.username,
-                email: "",
-                bio: user.bio,
-                location: user.location,
-                avatar: user.avatar,
-                verified: user.verified,
-                createdAt: user.createdAt,
-              },
-            }}
-          />
-        ))}
-      </div>
+                post={{
+                  id: post.id,
+                  content: post.content,
+                  imageUrl: post.imageUrl,
+                  mediaUrls: post.mediaUrls,
+                  pinned: post.pinned,
+                  createdAt: new Date(post.createdAt),
+                  commentsCount: post.commentsCount,
+                  comments: [],
+                  likes: post.likes,
+                  author: {
+                    id: user.id,
+                    name: user.name,
+                    username: user.username,
+                    email: "",
+                    bio: user.bio,
+                    location: user.location,
+                    avatar: user.avatar,
+                    verified: user.verified,
+                    createdAt: user.createdAt,
+                  },
+                }}
+              />
+            ))}
+          </div>
+        )}
+      </section>
     </main>
   );
 }

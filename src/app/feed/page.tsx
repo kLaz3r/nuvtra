@@ -1,5 +1,6 @@
 "use client";
 
+import { Send, X } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
 import { FollowSuggestions } from "~/components/FollowSuggestions";
@@ -8,17 +9,18 @@ import InfinitePosts from "~/components/InfinitePosts.client";
 import { StoriesBar } from "~/components/StoriesBar";
 import { TrendingTopics } from "~/components/TrendingTopics";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { IconButton } from "~/components/ui/icon-button";
 import { useSession } from "~/lib/auth-client";
+import { getDisplayName } from "~/lib/user";
 
 export type FormData = {
   bodyText: string;
   mediaUrls: string[];
-  status: "published" | "draft" | "scheduled";
-  scheduledAt: string;
 };
 
 type User = {
   id: string;
+  name: string;
   username: string;
   email: string;
   bio: string;
@@ -44,6 +46,7 @@ const FeedPage = () => {
   const currentUser: User | null = sessionUser
     ? {
         id: sessionUser.id,
+        name: sessionUser.name ?? sessionUser.username ?? "user",
         username: sessionUser.username ?? sessionUser.name ?? "user",
         email: sessionUser.email ?? "",
         bio: "",
@@ -58,7 +61,8 @@ const FeedPage = () => {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-3 py-4 text-text sm:px-4 sm:py-6">
-      <div className="flex w-full max-w-[1100px] flex-col items-center justify-center gap-5 lg:flex-row lg:items-start lg:gap-6">
+      <div className="grid w-full max-w-[1360px] grid-cols-1 justify-items-center gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,650px)_minmax(0,1fr)] xl:items-start xl:justify-items-stretch xl:gap-6">
+        <div className="hidden xl:block" aria-hidden="true" />
         <div className="flex w-full max-w-[500px] flex-col items-center gap-4 md:max-w-[650px]">
           <StoriesBar />
           <CreatePost currentUser={currentUser} />
@@ -88,7 +92,7 @@ const FeedPage = () => {
           </div>
           <InfinitePosts key={activeTab} tab={activeTab} />
         </div>
-        <div className="w-full max-w-[500px] md:max-w-[650px] lg:sticky lg:top-4 lg:max-w-[300px]">
+        <div className="w-full max-w-[500px] md:max-w-[650px] xl:sticky xl:top-4 xl:max-w-[300px]">
           <TrendingTopics />
           <FollowSuggestions />
         </div>
@@ -101,8 +105,6 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
   const [formData, setFormData] = useState<FormData>({
     bodyText: "",
     mediaUrls: [],
-    status: "published",
-    scheduledAt: "",
   });
   const [error, setError] = useState<string | null>(null);
 
@@ -112,16 +114,8 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
       setError("Scrie ceva înainte de posta.");
       return;
     }
-    if (formData.status === "scheduled" && !formData.scheduledAt) {
-      setError("Alege data și ora programării.");
-      return;
-    }
     setError(null);
     try {
-      const scheduledAt =
-        formData.status === "scheduled" && formData.scheduledAt
-          ? new Date(formData.scheduledAt).toISOString()
-          : null;
       const response = await fetch("/api/posts/create", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -129,8 +123,8 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
           bodyText: formData.bodyText,
           mediaUrls: formData.mediaUrls,
           image: formData.mediaUrls[0] ?? null,
-          status: formData.status,
-          scheduledAt,
+          status: "published",
+          scheduledAt: null,
         }),
       });
       if (!response.ok) {
@@ -139,11 +133,7 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
         };
         throw new Error(data.error ?? "Failed to create post");
       }
-      if (formData.status === "published") {
-        window.location.reload();
-      } else {
-        window.location.href = "/creator";
-      }
+      window.location.reload();
     } catch (err) {
       setError(
         err instanceof Error
@@ -159,9 +149,18 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
         <div className="flex items-center gap-4">
           <Avatar>
             <AvatarImage src={currentUser.avatar ?? "/default-avatar.png"} />
-            <AvatarFallback>{currentUser.username[0]}</AvatarFallback>
+            <AvatarFallback>
+              {getDisplayName(currentUser.name, currentUser.username)[0]}
+            </AvatarFallback>
           </Avatar>
-          <h2 className="text-lg font-semibold">{currentUser.username}</h2>
+          <div className="flex flex-col">
+            <h2 className="text-lg font-semibold">
+              {getDisplayName(currentUser.name, currentUser.username)}
+            </h2>
+            <span className="text-xs text-text-muted">
+              @{currentUser.username}
+            </span>
+          </div>
         </div>
       </div>
       <form
@@ -193,18 +192,21 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
                   quality={75}
                   style={{ objectFit: "cover" }}
                 />
-                <button
-                  type="button"
+                <IconButton
+                  label="Șterge imaginea"
+                  variant="destructive"
+                  size="sm"
+                  wrapperClassName="absolute right-1 top-1 z-10"
                   onClick={() =>
                     setFormData((prev) => ({
                       ...prev,
                       mediaUrls: prev.mediaUrls.filter((_, i) => i !== index),
                     }))
                   }
-                  className="absolute right-1 top-1 rounded bg-background/80 px-2 text-xs font-bold text-red-400"
+                  className="border-transparent bg-background/80"
                 >
-                  ×
-                </button>
+                  <X />
+                </IconButton>
               </div>
             ))}
           </div>
@@ -231,48 +233,14 @@ const CreatePost = ({ currentUser }: { currentUser: User }) => {
           ) : (
             <span className="text-xs text-text-muted">Maximum 4 imagini</span>
           )}
-          <button
+          <IconButton
             type="submit"
-            className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 font-bold text-background"
+            label="Posteaza"
+            variant="primary"
+            size="md"
           >
-            {formData.status === "draft"
-              ? "Salvează ciorna"
-              : formData.status === "scheduled"
-                ? "Programează"
-                : "Posteaza"}
-          </button>
-        </div>
-
-        <div className="flex w-full flex-wrap items-center gap-3 text-sm">
-          <select
-            aria-label="Status postare"
-            value={formData.status}
-            onChange={(e) =>
-              setFormData((prev) => ({
-                ...prev,
-                status: e.target.value as FormData["status"],
-              }))
-            }
-            className="rounded-md border border-primary/40 bg-background px-2 py-1"
-          >
-            <option value="published">Publică acum</option>
-            <option value="draft">Ciornă</option>
-            <option value="scheduled">Programează</option>
-          </select>
-          {formData.status === "scheduled" && (
-            <input
-              type="datetime-local"
-              aria-label="Data programării"
-              value={formData.scheduledAt}
-              onChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  scheduledAt: e.target.value,
-                }))
-              }
-              className="rounded-md border border-primary/40 bg-background px-2 py-1"
-            />
-          )}
+            <Send />
+          </IconButton>
         </div>
         {error && <p className="text-sm text-error">{error}</p>}
       </form>

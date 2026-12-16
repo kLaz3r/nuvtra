@@ -26,6 +26,7 @@ export async function GET(request: Request) {
         id: true,
         name: true,
         username: true,
+        nameChangedAt: true,
         email: true,
         bio: true,
         avatar: true,

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -63,6 +63,59 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          const handle =
+            typeof user.username === "string"
+              ? user.username.trim().toLowerCase()
+              : "";
+          if (!/^[a-z0-9_.]{3,50}$/.test(handle)) {
+            throw new APIError("BAD_REQUEST", {
+              message:
+                "Handle-ul trebuie să aibă 3-50 caractere (litere, cifre, underscore sau punct).",
+            });
+          }
+          const existing = await db.query.users.findFirst({
+            where: sql`lower(${users.username}) = ${handle}`,
+            columns: { id: true },
+          });
+          if (existing) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Acest handle este deja folosit.",
+            });
+          }
+          const rawName = typeof user.name === "string" ? user.name.trim() : "";
+          const displayName = rawName.length > 0 ? rawName : handle;
+          return {
+            data: {
+              ...user,
+              username: handle,
+              name: displayName,
+            },
+          };
+        },
+      },
+      update: {
+        before: async (user) => {
+          if ("username" in user && user.username !== undefined) {
+            throw new APIError("FORBIDDEN", {
+              message: "Handle-ul nu poate fi schimbat.",
+            });
+          }
+          if ("email" in user && user.email !== undefined) {
+            throw new APIError("FORBIDDEN", {
+              message: "Emailul nu poate fi schimbat.",
+            });
+          }
+          if ("name" in user && user.name !== undefined) {
+            throw new APIError("FORBIDDEN", {
+              message: "Numele afișat se schimbă din pagina de setări.",
+            });
+          }
+        },
+      },
+    },
     session: {
       create: {
         before: async (session) => {

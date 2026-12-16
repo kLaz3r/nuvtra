@@ -1,7 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import { ArrowLeft, RotateCcw } from "lucide-react";
 import { useEffect } from "react";
+import { IconButton, IconLink } from "~/components/ui/icon-button";
 
 export default function GlobalError({
   error,
@@ -22,19 +23,23 @@ export default function GlobalError({
         întoarce la feed.
       </p>
       <div className="flex gap-3">
-        <button
-          type="button"
+        <IconButton
+          label="Încearcă din nou"
+          variant="primary"
+          size="md"
           onClick={() => reset()}
-          className="rounded-md bg-primary px-4 py-2 font-bold text-background"
         >
-          Încearcă din nou
-        </button>
-        <Link
+          <RotateCcw />
+        </IconButton>
+        <IconLink
           href="/feed"
-          className="rounded-md border border-primary px-4 py-2 font-semibold text-primary"
+          label="Înapoi la feed"
+          variant="outline"
+          size="md"
+          tooltipSide="left"
         >
-          Înapoi la feed
-        </Link>
+          <ArrowLeft />
+        </IconLink>
       </div>
     </main>
   );

@@ -1,7 +1,9 @@
 "use client";
 
+import { Loader2, Pencil, Pin, PinOff, Save, Trash2, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
+import { IconButton } from "~/components/ui/icon-button";
 import { useSession } from "~/lib/auth-client";
 
 export function PostActions({
@@ -95,34 +97,37 @@ export function PostActions({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1.5 text-xs sm:gap-2 sm:text-sm">
-        <button
-          type="button"
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <IconButton
+          label={pinned ? "Anulează fixarea" : "Fixează"}
+          variant="outline"
+          size="sm"
           onClick={() => void handlePin()}
           disabled={isPending}
-          className="rounded-md border border-primary/60 px-2 py-1 text-xs font-semibold text-primary transition-all duration-150 hover:bg-primary/10 active:scale-95 disabled:opacity-50"
         >
-          {pinned ? "Anulează fixarea" : "Fixează"}
-        </button>
-        <button
-          type="button"
+          {pinned ? <PinOff /> : <Pin />}
+        </IconButton>
+        <IconButton
+          label="Editează"
+          variant="outline"
+          size="sm"
           onClick={() => {
             setText(content);
             setIsOpen(true);
           }}
           disabled={isPending}
-          className="rounded-md border border-primary/60 px-2 py-1 text-xs font-semibold text-primary transition-all duration-150 hover:bg-primary/10 active:scale-95 disabled:opacity-50"
         >
-          Editează
-        </button>
-        <button
-          type="button"
+          <Pencil />
+        </IconButton>
+        <IconButton
+          label="Șterge"
+          variant="destructive"
+          size="sm"
           onClick={() => void handleDelete()}
           disabled={isPending}
-          className="rounded-md border border-red-500/60 px-2 py-1 text-xs font-semibold text-red-400 hover:bg-red-500/10 disabled:opacity-50"
         >
-          Șterge
-        </button>
+          <Trash2 />
+        </IconButton>
       </div>
 
       {isOpen && (
@@ -141,21 +146,24 @@ export function PostActions({
             />
             {error && <p className="text-sm text-error">{error}</p>}
             <div className="flex justify-end gap-3">
-              <button
-                type="button"
+              <IconButton
+                label="Anulează"
+                variant="outline"
                 onClick={() => setIsOpen(false)}
                 disabled={isPending}
-                className="rounded-md border border-primary px-4 py-2 font-semibold text-primary disabled:opacity-50"
+                tooltipSide="top"
               >
-                Anulează
-              </button>
-              <button
+                <X />
+              </IconButton>
+              <IconButton
                 type="submit"
+                label={isPending ? "Se salvează..." : "Salvează"}
+                variant="primary"
                 disabled={isPending}
-                className="rounded-md bg-primary px-4 py-2 font-bold text-background disabled:opacity-50"
+                tooltipSide="top"
               >
-                {isPending ? "Se salvează..." : "Salvează"}
-              </button>
+                {isPending ? <Loader2 className="animate-spin" /> : <Save />}
+              </IconButton>
             </div>
           </form>
         </div>

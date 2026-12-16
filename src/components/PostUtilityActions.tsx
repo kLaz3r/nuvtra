@@ -1,7 +1,9 @@
 "use client";
 
+import { Bookmark, BookmarkCheck, Check, Share2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { IconButton } from "~/components/ui/icon-button";
 import { useSession } from "~/lib/auth-client";
 
 export function PostUtilityActions({
@@ -91,25 +93,29 @@ export function PostUtilityActions({
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm sm:gap-3">
-      <button
-        type="button"
+      <IconButton
+        label={saved ? "Salvat" : "Salvează"}
+        variant="outline"
+        size="sm"
         onClick={() => void handleToggleSave()}
         disabled={!session?.user || isPending}
-        className={`rounded-md border px-2 py-1 text-xs font-semibold transition-all duration-150 active:scale-95 disabled:opacity-50 ${
+        className={
           saved
             ? "border-primary bg-primary/10 text-primary"
-            : "border-primary/40 text-text-muted hover:bg-primary/10"
-        }`}
+            : "border-primary/40 text-text-muted"
+        }
       >
-        {saved ? "Salvat" : "Salvează"}
-      </button>
-      <button
-        type="button"
+        {saved ? <BookmarkCheck /> : <Bookmark />}
+      </IconButton>
+      <IconButton
+        label={copied ? "Copiat!" : "Distribuie"}
+        variant="outline"
+        size="sm"
         onClick={() => void handleShare()}
-        className="rounded-md border border-primary/40 px-2 py-1 text-xs font-semibold text-text-muted transition-all duration-150 hover:bg-primary/10 active:scale-95"
+        className="border-primary/40 text-text-muted"
       >
-        {copied ? "Copiat!" : "Distribuie"}
-      </button>
+        {copied ? <Check /> : <Share2 />}
+      </IconButton>
       {saved && collections.length > 0 && (
         <select
           aria-label="Adaugă în colecție"

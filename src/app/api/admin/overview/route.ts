@@ -19,6 +19,7 @@ type ReportRow = {
 
 type UserRow = {
   id: string;
+  name: string;
   username: string;
   email: string;
   verified: boolean;
@@ -94,6 +95,7 @@ export async function GET(request: Request) {
     const userRows = await db.execute<UserRow>(sql`
       SELECT
         u.id,
+        u.name,
         u.username,
         u.email,
         u.verified,
@@ -123,6 +125,7 @@ export async function GET(request: Request) {
     }));
     const users = Array.from(userRows).map((row) => ({
       id: row.id,
+      name: row.name,
       username: row.username,
       email: row.email,
       verified: Boolean(row.verified),

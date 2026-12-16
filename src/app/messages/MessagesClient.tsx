@@ -1,16 +1,21 @@
 "use client";
 
+import { ArrowLeft, ArrowUp, Loader2, Send } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { Button } from "~/components/ui/button";
+import { CountryLabel } from "~/components/CountryLabel";
+import { IconButton } from "~/components/ui/icon-button";
 import { Input } from "~/components/ui/input";
 import { useSession } from "~/lib/auth-client";
+import { getDisplayName } from "~/lib/user";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 
 type Conversation = {
   userId: string;
+  name: string;
   username: string;
   avatar: string | null;
+  location: string | null;
   verified: boolean;
   lastMessage: string;
   lastMessageAt: string;
@@ -28,8 +33,10 @@ type Message = {
 
 type Partner = {
   id: string;
+  name?: string | null;
   username: string;
   avatar: string | null;
+  location?: string | null;
   verified?: boolean;
 };
 
@@ -97,8 +104,10 @@ export function MessagesClient({
     if (conv) {
       setPartner({
         id: conv.userId,
+        name: conv.name,
         username: conv.username,
         avatar: conv.avatar,
+        location: conv.location,
         verified: conv.verified,
       });
     } else {
@@ -112,8 +121,10 @@ export function MessagesClient({
           const data = (await res.json()) as Partner;
           setPartner({
             id: data.id ?? selectedUserId,
+            name: data.name,
             username: data.username,
             avatar: data.avatar,
+            location: data.location,
             verified: data.verified,
           });
         }
@@ -183,14 +194,19 @@ export function MessagesClient({
               >
                 <Avatar>
                   <AvatarImage src={conv.avatar ?? "/default-avatar.png"} />
-                  <AvatarFallback>{conv.username[0]}</AvatarFallback>
+                  <AvatarFallback>
+                  {getDisplayName(conv.name, conv.username)[0]}
+                </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1">
                     <span className="truncate font-semibold">
-                      {conv.username}
+                      {getDisplayName(conv.name, conv.username)}
                     </span>
                     {conv.verified && <VerifiedBadge />}
+                    {conv.location && (
+                      <CountryLabel location={conv.location} showName={false} />
+                    )}
                     {conv.unread > 0 && (
                       <span className="ml-auto rounded-full bg-primary px-1.5 text-xs font-bold text-background">
                         {conv.unread}
@@ -220,14 +236,16 @@ export function MessagesClient({
         ) : (
           <>
             <div className="flex items-center gap-3 border-b border-primary/30 p-3">
-              <button
-                type="button"
+              <IconButton
+                label="Înapoi la conversații"
+                variant="outline"
+                size="sm"
+                wrapperClassName="md:hidden"
+                tooltipSide="bottom"
                 onClick={() => setSelectedUserId(null)}
-                aria-label="Înapoi la conversații"
-                className="rounded-md border border-primary/30 px-2 py-1 text-xs font-semibold text-primary md:hidden"
               >
-                ←
-              </button>
+                <ArrowLeft />
+              </IconButton>
               {partner && (
                 <>
                   <Avatar>
@@ -236,22 +254,35 @@ export function MessagesClient({
                     />
                     <AvatarFallback>{partner.username[0]}</AvatarFallback>
                   </Avatar>
-                  <div className="flex items-center gap-1 font-semibold">
-                    {partner.username}
-                    {partner.verified && <VerifiedBadge />}
+                  <div className="flex min-w-0 flex-col">
+                    <div className="flex items-center gap-1 font-semibold">
+                      {getDisplayName(partner.name, partner.username)}
+                      {partner.verified && <VerifiedBadge />}
+                      {partner.location && (
+                        <CountryLabel
+                          location={partner.location}
+                          showName={false}
+                        />
+                      )}
+                    </div>
+                    <span className="text-xs text-text-muted">
+                      @{partner.username}
+                    </span>
                   </div>
                 </>
               )}
             </div>
             <div className="flex flex-1 flex-col gap-2 overflow-y-auto p-4">
               {cursor && (
-                <button
-                  type="button"
+                <IconButton
+                  label="Încarcă mesaje mai vechi"
+                  variant="ghost"
+                  size="sm"
+                  wrapperClassName="mx-auto"
                   onClick={() => void fetchMessages(selectedUserId, cursor)}
-                  className="mx-auto text-xs font-semibold text-primary hover:underline"
                 >
-                  Încarcă mesaje mai vechi
-                </button>
+                  <ArrowUp />
+                </IconButton>
               )}
               {messages.length === 0 && (
                 <p className="text-center text-sm text-text-muted">
@@ -287,13 +318,15 @@ export function MessagesClient({
                   maxLength={2000}
                   onChange={(e) => setContent(e.target.value)}
                 />
-                <Button
+                <IconButton
                   type="submit"
+                  label={isSending ? "Se trimite..." : "Trimite"}
+                  variant="primary"
+                  size="md"
                   disabled={isSending || !content.trim()}
-                  className="bg-primary font-bold text-background"
                 >
-                  {isSending ? "Se trimite..." : "Trimite"}
-                </Button>
+                  {isSending ? <Loader2 className="animate-spin" /> : <Send />}
+                </IconButton>
               </div>
             </form>
           </>

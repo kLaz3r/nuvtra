@@ -1,12 +1,17 @@
 "use client";
 
+import { UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { CountryLabel } from "~/components/CountryLabel";
+import { IconButton } from "~/components/ui/icon-button";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
+import { getDisplayName } from "~/lib/user";
 
 type Suggestion = {
   id: string;
+  name: string;
   username: string;
   avatar: string | null;
   bio: string | null;
@@ -61,7 +66,9 @@ export function FollowSuggestions() {
                 <AvatarImage
                   src={suggestion.avatar ?? "/default-avatar.png"}
                 />
-                <AvatarFallback>{suggestion.username[0]}</AvatarFallback>
+                <AvatarFallback>
+                  {getDisplayName(suggestion.name, suggestion.username)[0]}
+                </AvatarFallback>
               </Avatar>
             </Link>
             <div className="min-w-0 flex-1">
@@ -69,23 +76,34 @@ export function FollowSuggestions() {
                 href={`/user/${suggestion.id}`}
                 className="flex items-center gap-1 truncate text-sm font-semibold hover:underline"
               >
-                {suggestion.username}
+                {getDisplayName(suggestion.name, suggestion.username)}
                 {suggestion.verified && <VerifiedBadge />}
               </Link>
+              <p className="flex items-center gap-1 truncate text-xs text-text-muted">
+                <span>@{suggestion.username}</span>
+                {suggestion.location && (
+                  <CountryLabel
+                    location={suggestion.location}
+                    showName={false}
+                  />
+                )}
+              </p>
               <p className="truncate text-xs text-text-muted">
                 {suggestion.mutual > 0
                   ? `${suggestion.mutual} urmăriri comune`
                   : `${suggestion.followers} urmăritori`}
               </p>
             </div>
-            <button
-              type="button"
+            <IconButton
+              label="Urmărește"
+              variant="primary"
+              size="sm"
               disabled={pendingId === suggestion.id}
               onClick={() => void handleFollow(suggestion.id)}
-              className="rounded-md bg-primary px-3 py-1 text-xs font-bold text-background transition-all duration-150 hover:brightness-110 active:scale-95 disabled:opacity-50"
+              tooltipSide="left"
             >
-              Urmărește
-            </button>
+              <UserPlus />
+            </IconButton>
           </div>
         ))}
       </div>

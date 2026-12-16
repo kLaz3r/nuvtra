@@ -26,7 +26,11 @@ export async function GET(request: Request) {
 
     const filters = [
       isNull(users.deletedAt),
-      or(ilike(users.username, pattern), ilike(users.bio, pattern))!,
+      or(
+        ilike(users.username, pattern),
+        ilike(users.name, pattern),
+        ilike(users.bio, pattern),
+      )!,
     ];
     const currentUser = await getUserFromRequest(request);
     if (currentUser) {
@@ -57,6 +61,7 @@ export async function GET(request: Request) {
     const rows = await db
       .select({
         id: users.id,
+        name: users.name,
         username: users.username,
         email: users.email,
         bio: users.bio,

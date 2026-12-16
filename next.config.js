@@ -26,6 +26,10 @@ const config = {
   },
   // PWA configuration
   reactStrictMode: true,
+  devIndicators: {
+    appIsrStatus: false,
+    buildActivity: false,
+  },
   // Ensure service worker can be properly registered
   headers: async () => {
     return [

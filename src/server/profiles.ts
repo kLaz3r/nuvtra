@@ -21,13 +21,17 @@ export type CachedProfile = {
   followerIds: string[];
   followerDetails: {
     id: string;
+    name: string;
     username: string;
     avatar: string | null;
+    location: string | null;
   }[];
   followingDetails: {
     id: string;
+    name: string;
     username: string;
     avatar: string | null;
+    location: string | null;
   }[];
   posts: {
     id: string;
@@ -77,38 +81,34 @@ async function loadProfile(slug: string): Promise<CachedProfile | null> {
 
   const followerIds = followerRows.map((row) => row.followerId);
   const followingIds = followingRows.map((row) => row.followingId);
-  const limitedFollowerIds = followerIds.slice(0, 5);
-  const limitedFollowingIds = followingIds.slice(0, 5);
 
   const [followerDetails, followingDetails] = await Promise.all([
-    limitedFollowerIds.length > 0
+    followerIds.length > 0
       ? db
           .select({
             id: users.id,
+            name: users.name,
             username: users.username,
             avatar: users.avatar,
+            location: users.location,
           })
           .from(users)
           .where(
-            and(
-              inArray(users.id, limitedFollowerIds),
-              isNull(users.deletedAt),
-            ),
+            and(inArray(users.id, followerIds), isNull(users.deletedAt)),
           )
       : Promise.resolve([]),
-    limitedFollowingIds.length > 0
+    followingIds.length > 0
       ? db
           .select({
             id: users.id,
+            name: users.name,
             username: users.username,
             avatar: users.avatar,
+            location: users.location,
           })
           .from(users)
           .where(
-            and(
-              inArray(users.id, limitedFollowingIds),
-              isNull(users.deletedAt),
-            ),
+            and(inArray(users.id, followingIds), isNull(users.deletedAt)),
           )
       : Promise.resolve([]),
   ]);

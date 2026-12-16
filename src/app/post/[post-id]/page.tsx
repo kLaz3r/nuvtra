@@ -1,12 +1,16 @@
 "use client";
 
+import { ChevronDown, Loader2, Send, Trash2 } from "lucide-react";
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { type Post as PostType, Post } from "~/components/Post";
+import { CountryLabel } from "~/components/CountryLabel";
 import { RichText } from "~/components/RichText";
+import { IconButton } from "~/components/ui/icon-button";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 import { useSession } from "~/lib/auth-client";
+import { getDisplayName } from "~/lib/user";
 
 type CommentItem = {
   id: string;
@@ -14,6 +18,7 @@ type CommentItem = {
   timestamp: string;
   author: {
     id: string;
+    name?: string | null;
     username: string;
     avatar: string | null;
     location?: string | null;
@@ -68,6 +73,7 @@ export default function PostPage() {
             postId: data.id,
             author: {
               id: comment.author.id,
+              name: comment.author.name,
               username: comment.author.username,
               avatar: comment.author.avatar,
               location: comment.author.location ?? null,
@@ -138,14 +144,15 @@ export default function PostPage() {
           currentUserId={user.id}
         />
         {commentsCursor && (
-          <button
-            type="button"
+          <IconButton
+            label={loadingMore ? "Se încarcă..." : "Încarcă mai multe comentarii"}
+            variant="outline"
+            size="md"
             onClick={() => void loadMoreComments()}
             disabled={loadingMore}
-            className="rounded-md border border-primary px-4 py-2 font-semibold text-primary disabled:opacity-50"
           >
-            {loadingMore ? "Se încarcă..." : "Încarcă mai multe comentarii"}
-          </button>
+            {loadingMore ? <Loader2 className="animate-spin" /> : <ChevronDown />}
+          </IconButton>
         )}
       </div>
     </div>
@@ -212,23 +219,39 @@ const Comments = ({
                   alt="comment author avatar"
                   className="h-8 w-8 rounded-full"
                 />
-                <p className="flex items-center gap-1 text-sm font-semibold">
-                  {comment.author.username}
-                  {comment.author.verified && <VerifiedBadge />}
-                </p>
+                <div className="flex flex-col">
+                  <p className="flex items-center gap-1 text-sm font-semibold">
+                    {getDisplayName(
+                      comment.author.name,
+                      comment.author.username,
+                    )}
+                    {comment.author.verified && <VerifiedBadge />}
+                  </p>
+                  <span className="text-xs text-text-muted">
+                    @{comment.author.username}
+                    {comment.author.location && (
+                      <CountryLabel
+                        location={comment.author.location}
+                        showName={false}
+                        className="ml-1"
+                      />
+                    )}
+                  </span>
+                </div>
               </div>
               <p className="text-text-muted text-sm">
                 {formatTimestamp(comment.timestamp)}
               </p>
             </div>
             {comment.author.id === currentUserId && (
-              <button
-                type="button"
+              <IconButton
+                label="Șterge"
+                variant="destructive"
+                size="sm"
                 onClick={() => void handleDelete(comment.id)}
-                className="text-xs font-semibold text-red-400 hover:underline"
               >
-                Șterge
-              </button>
+                <Trash2 />
+              </IconButton>
             )}
           </div>
           <RichText
@@ -296,12 +319,14 @@ const CreateComment = ({ postId }: { postId: string }) => {
       {isLoading ? (
         <span className="loader"></span>
       ) : (
-        <button
+        <IconButton
           type="submit"
-          className="flex items-center gap-2 rounded-lg bg-accent px-3 py-2 font-bold text-background"
+          label="Postează"
+          variant="accent"
+          size="md"
         >
-          Postează
-        </button>
+          <Send />
+        </IconButton>
       )}
     </form>
   );

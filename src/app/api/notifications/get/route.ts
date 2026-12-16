@@ -28,6 +28,7 @@ export async function POST(request: Request) {
         creator: {
           columns: {
             id: true,
+            name: true,
             username: true,
             avatar: true,
           },

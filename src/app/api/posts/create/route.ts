@@ -116,7 +116,7 @@ export async function POST(request: Request) {
       await notifyMentions({
         usernames: mentions,
         actorId: currentUser.id,
-        actorUsername: currentUser.username ?? currentUser.name,
+        actorUsername: currentUser.name?.trim() || currentUser.username,
         postId: created.id,
         context: "într-o postare",
       });

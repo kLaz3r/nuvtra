@@ -1,8 +1,9 @@
 "use client";
 
+import { Camera, ImagePlus, Loader2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { IconButton } from "~/components/ui/icon-button";
 import { validateImageFile } from "~/lib/upload";
-import { cn } from "~/lib/utils";
 
 type ImageUploadButtonProps = {
   onUploadComplete: (url: string) => void;
@@ -69,17 +70,22 @@ export function ImageUploadButton({
         className="hidden"
         onChange={(e) => void handleFileChange(e)}
       />
-      <button
-        type="button"
+      <IconButton
+        label={isUploading ? uploadingText : readyText}
+        variant="primary"
+        size="md"
         disabled={isUploading}
         onClick={() => inputRef.current?.click()}
-        className={cn(
-          "min-w-[120px] whitespace-nowrap rounded-md bg-primary px-6 py-2 font-bold text-background hover:bg-primary/80 disabled:opacity-50",
-          className,
-        )}
+        className={className}
       >
-        {isUploading ? uploadingText : readyText}
-      </button>
+        {isUploading ? (
+          <Loader2 className="animate-spin" />
+        ) : readyText.toLowerCase().includes("schimb") ? (
+          <Camera />
+        ) : (
+          <ImagePlus />
+        )}
+      </IconButton>
     </>
   );
 }

@@ -47,7 +47,7 @@ export async function POST(req: Request) {
       type: "FOLLOW",
       userId: followingId,
       createdById: followerId,
-      message: `${currentUser.username ?? currentUser.name} a început să te urmărească`,
+      message: `${currentUser.name?.trim() || currentUser.username} a început să te urmărească`,
     });
 
     return NextResponse.json({ success: true, follow: inserted[0] }, { status: 201 });

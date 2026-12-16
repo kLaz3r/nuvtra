@@ -78,7 +78,7 @@ export async function POST(request: Request) {
         type: "COMMENT",
         userId: post.author.id,
         createdById: userId,
-        message: `${currentUser.username ?? currentUser.name} a comentat la postarea ta`,
+        message: `${currentUser.name?.trim() || currentUser.username} a comentat la postarea ta`,
         postId: postId,
       });
     }
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
     await notifyMentions({
       usernames: mentions,
       actorId: userId,
-      actorUsername: currentUser.username ?? currentUser.name,
+      actorUsername: currentUser.name?.trim() || currentUser.username,
       postId,
       context: "într-un comentariu",
       excludeIds: [post.author.id],
