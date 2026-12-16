@@ -88,10 +88,24 @@ test("authenticated user can create and delete a post; other users cannot delete
   const content = `E2E post ${Date.now()}`;
   await authorPage.goto("/feed");
   await authorPage.getByPlaceholder("La ce te gandesti?").fill(content);
-  await authorPage.getByRole("button", { name: "Posteaza" }).click();
+  const [createResponse] = await Promise.all([
+    authorPage.waitForResponse(
+      (res) =>
+        res.url().includes("/api/posts/create") &&
+        res.request().method() === "POST",
+    ),
+    authorPage.getByRole("button", { name: "Posteaza" }).click(),
+  ]);
+  expect(createResponse.ok()).toBeTruthy();
   await expect(authorPage.getByText(content)).toBeVisible();
 
-  await otherPage.goto("/feed");
+  await Promise.all([
+    otherPage.waitForResponse(
+      (res) =>
+        res.url().includes("/api/posts/get") && res.request().method() === "GET",
+    ),
+    otherPage.goto("/feed"),
+  ]);
   await expect(otherPage.getByText(content)).toBeVisible();
 
   const feedRes = await otherPage.request.get(
@@ -287,7 +301,13 @@ test("notifications go to the correct recipient and can be marked read", async (
   );
   expect(await actorNotes.json()).toEqual([]);
 
-  await authorPage.getByRole("button", { name: "Marchează toate citite" }).click();
+  await Promise.all([
+    authorPage.waitForResponse(
+      (res) =>
+        res.url().includes("/api/notifications/mark-all-read") && res.ok(),
+    ),
+    authorPage.getByRole("button", { name: "Marchează toate citite" }).click(),
+  ]);
   const unread = await authorPage.request.post(
     `${BASE_URL}/api/notifications/get`,
     { headers: { Origin: BASE_URL }, data: {} },
