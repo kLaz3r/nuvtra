@@ -80,6 +80,7 @@ The application is designed to run entirely on **Vercel's Hobby tier**:
 - **Post & profile view tracking** — deduplicated per viewer with `post_view` and `profile_view` tables powering creator analytics.
 - **Safety & moderation** — report and block tables/APIs, `moderation_status` on posts/comments with visibility filtering, soft deletion for posts and accounts, database content-length constraints, block-aware feed/suggestions/messaging, and private-profile toggle with content gating.
 - **Notification lifecycle** — unliking/unfollowing removes the corresponding notification so a later re-like/re-follow creates a fresh notification while partial unique indexes still prevent duplicates during an active relationship.
+- **Admin Dashboard** — role-protected `/admin` dashboard with platform stats, report queue actions (review/dismiss/hide/restore content), user management (verify/unverify, promote/demote, soft-delete/restore), and navbar shortcut for admins.
 - **Posts** — create, edit, and delete text/image posts; server-side ownership checks on mutations.
 - **Interactions** — optimistic like/unlike with pending-state guards and database-level duplicate prevention; add comments with validation.
 - **Comments** — paginated loading, deletion by author, server-side length/ownership validation.
@@ -249,6 +250,7 @@ erDiagram
 │   ├── 0003_social_interactions.sql # Messages, stories, collections, mentions, verification
 │   ├── 0004_creator_experience.sql # Analytics views, pinned/media/status/scheduled posts
 │   ├── 0005_safety_moderation.sql # Reports, blocks, moderation, soft delete, privacy, length checks
+│   ├── 0006_admin_role.sql    # User role column (user/admin) + check constraint
 │   └── meta/                  # Drizzle migration metadata
 ├── docs/screenshots/          # README screenshots
 ├── e2e/app.spec.ts            # Playwright end-to-end tests
@@ -273,6 +275,7 @@ erDiagram
 │   │   │   └── users/         # Get / update profile
 │   │   ├── feed/              # Authenticated feed with tabs, stories, trending, suggestions
 │   ├── messages/          # Direct messaging UI
+│   ├── admin/             # Admin dashboard (reports, moderation, users)
 │   ├── creator/           # Creator Studio analytics + post management
 │   ├── saved/             # Saved posts + collections
 │   │   ├── post/[post-id]/    # Post detail + comments
@@ -453,6 +456,10 @@ All mutating routes authenticate the request server-side via Better Auth session
 | `POST` | `/api/reports` | Report a post, comment, or user (unique per reporter/target) |
 | `GET/POST` | `/api/blocks` | List blocks / block or unblock a user |
 | `POST` | `/api/users/delete` | Soft-delete current account and revoke sessions |
+| `GET` | `/api/admin/overview` | Admin stats, reports queue and users list (admin only) |
+| `POST` | `/api/admin/moderate` | Set moderation status on a post/comment (admin only) |
+| `POST` | `/api/admin/reports/update` | Review/dismiss/reopen a report (admin only) |
+| `POST` | `/api/admin/users/update` | Verify, change role, soft-delete/restore a user (admin only) |
 | `GET` | `/api/posts/get/[post-id]` | Post detail with author, likes, and first 20 comments + `commentsNextCursor` |
 | `POST` | `/api/comments/create` | Comment on a post (trimmed, 1–1000 chars) |
 | `POST` | `/api/comments/delete` | Delete own comment |
@@ -491,6 +498,7 @@ Testing is split into three layers:
 - **Social interactions:** mention extraction/notifications, verification state in search results, direct-message unread/read-state flow, 24-hour story expiry + ownership, bookmarks collections CRUD/ownership, and follow suggestion exclusion rules.
 - **Creator experience:** rich media validation (≤4), draft visibility isolation, scheduled post validation/publish flow, pin ownership + single-pin rule, deduplicated post/profile view tracking and creator analytics response shape/growth data.
 - **Safety & moderation:** report uniqueness/self-block prevention, block filtering of feeds/suggestions/messages, unlike/re-like notification lifecycle, moderated content filtering, soft-deletion of posts/accounts, DB content-length constraints, and private profile setting persistence.
+- **Admin dashboard APIs:** non-admin rejection (`403`), stats/reports/users listing, post/comment moderation changes, report status updates, user verification/role/soft-delete/restore, and self-demotion protection.
 
 ### Run locally
 
@@ -589,8 +597,8 @@ pnpm dlx vercel --prod
 - Direct messages use polling (4–5s intervals) rather than WebSockets/Realtime.
 - Scheduled posts are published lazily when feed/search/detail/creator queries run (no dedicated cron worker yet).
 - Analytics count unique viewers per post/profile (not raw repeat impressions).
-- Reports and moderation statuses are stored and enforced in queries, but there is no admin moderation dashboard yet; moderation status changes are currently made via database/admin tooling.
-- Soft-deleted accounts revoke sessions and cannot sign in again, but restoration and data-retention policies are manual.
+- Admin access is controlled by `users.role` (`user` / `admin`). The existing project owner account was promoted to admin; additional admins can be promoted from `/admin` or via SQL.
+- Soft-deleted accounts revoke sessions and cannot sign in again; admins can restore them from `/admin`, though data-retention policies remain manual.
 - Email verification, password reset, and OAuth providers are not implemented yet.
 - No automated tests or CI workflow yet.
 - Image uploads are limited to 4 MB and image content types.

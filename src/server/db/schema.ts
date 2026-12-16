@@ -33,6 +33,7 @@ export const users = pgTable("user", {
     .notNull(),
   location: varchar("location", { length: 256 }),
   isPrivate: boolean("is_private").default(false).notNull(),
+  role: varchar("role", { length: 32 }).default("user").notNull(),
   deletedAt: timestamp("deleted_at", { withTimezone: true }),
 }, (table) => ({
   usernameLengthCheck: check(
@@ -50,6 +51,10 @@ export const users = pgTable("user", {
   locationLengthCheck: check(
     "nuvtra_user_location_length_check",
     sql`${table.location} IS NULL OR char_length(${table.location}) <= 256`,
+  ),
+  roleCheck: check(
+    "nuvtra_user_role_check",
+    sql`${table.role} IN ('user', 'admin')`,
   ),
 }));
 

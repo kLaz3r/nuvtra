@@ -260,6 +260,11 @@ export function NavbarWrapper() {
           <Link aria-label="Search" href="/search">
             <SearchIconSVG />
           </Link>
+          {(session?.user as { role?: string } | undefined)?.role === "admin" && (
+            <Link aria-label="Admin Dashboard" href="/admin">
+              <AdminIconSVG />
+            </Link>
+          )}
           <Link aria-label="Creator Studio" href="/creator">
             <CreatorIconSVG />
           </Link>
@@ -443,6 +448,26 @@ const BookmarkIconSVG = () => {
       className="text-accent"
     >
       <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z" />
+    </svg>
+  );
+};
+
+const AdminIconSVG = () => {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="23"
+      height="23"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="text-accent"
+    >
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+      <path d="m9 12 2 2 4-4" />
     </svg>
   );
 };

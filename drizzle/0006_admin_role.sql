@@ -1,0 +1,2 @@
+ALTER TABLE "nuvtra_user" ADD COLUMN "role" varchar(32) DEFAULT 'user' NOT NULL;--> statement-breakpoint
+ALTER TABLE "nuvtra_user" ADD CONSTRAINT "nuvtra_user_role_check" CHECK ("nuvtra_user"."role" IN ('user', 'admin'));
