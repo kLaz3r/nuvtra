@@ -80,11 +80,12 @@ describe("admin dashboard APIs", () => {
   });
 
   it("returns stats, reports and users to admins", async () => {
-    asUser(regular);
+    asUser(admin);
     const postRes = await createPost(
       jsonRequest("/api/posts/create", { bodyText: "Reported content" }),
     );
     const post = (await postRes.json()) as { post: { id: string } };
+    asUser(regular);
     const reportRes = await createReport(
       jsonRequest("/api/reports", {
         targetType: "POST",
@@ -109,11 +110,12 @@ describe("admin dashboard APIs", () => {
   });
 
   it("moderates posts/comments and updates report statuses", async () => {
-    asUser(regular);
+    asUser(admin);
     const postRes = await createPost(
       jsonRequest("/api/posts/create", { bodyText: "Moderate me" }),
     );
     const post = (await postRes.json()) as { post: { id: string } };
+    asUser(regular);
     const reportRes = await createReport(
       jsonRequest("/api/reports", {
         targetType: "POST",
@@ -126,7 +128,7 @@ describe("admin dashboard APIs", () => {
       .insert(comments)
       .values({
         postId: post.post.id,
-        authorId: regular.id,
+        authorId: admin.id,
         content: "Comment to moderate",
       })
       .returning({ id: comments.id });
