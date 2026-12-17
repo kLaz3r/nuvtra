@@ -33,18 +33,20 @@ export async function POST(request: Request) {
     const { targetType, targetId, reason } = parsed.data;
     const details = parsed.data.details ? parsed.data.details : null;
 
+    let targetAuthorId: string;
     if (targetType === "POST") {
       const post = await db.query.posts.findFirst({
         where: (posts, { eq }) => eq(posts.id, targetId),
-        columns: { id: true },
+        columns: { id: true, authorId: true },
       });
       if (!post) {
         return NextResponse.json({ error: "Post not found" }, { status: 404 });
       }
+      targetAuthorId = post.authorId;
     } else if (targetType === "COMMENT") {
       const comment = await db.query.comments.findFirst({
         where: (comments, { eq }) => eq(comments.id, targetId),
-        columns: { id: true },
+        columns: { id: true, authorId: true },
       });
       if (!comment) {
         return NextResponse.json(
@@ -52,6 +54,7 @@ export async function POST(request: Request) {
           { status: 404 },
         );
       }
+      targetAuthorId = comment.authorId;
     } else {
       const user = await db.query.users.findFirst({
         where: (users, { eq }) => eq(users.id, targetId),
@@ -60,6 +63,13 @@ export async function POST(request: Request) {
       if (!user) {
         return NextResponse.json({ error: "User not found" }, { status: 404 });
       }
+      targetAuthorId = user.id;
+    }
+    if (targetAuthorId === currentUser.id) {
+      return NextResponse.json(
+        { error: "You cannot report your own content" },
+        { status: 400 },
+      );
     }
     const [report] = await db
       .insert(reports)

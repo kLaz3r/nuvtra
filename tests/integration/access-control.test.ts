@@ -4,6 +4,7 @@ import { POST as createComment } from "~/app/api/comments/create/route";
 import { GET as getComments } from "~/app/api/comments/get/route";
 import { POST as createFollow } from "~/app/api/follow/create/route";
 import { POST as createLike } from "~/app/api/like/create/route";
+import { POST as sendMessage } from "~/app/api/messages/send/route";
 import { POST as createPost } from "~/app/api/posts/create/route";
 import { POST as deletePost } from "~/app/api/posts/delete/route";
 import { GET as getPostDetail } from "~/app/api/posts/get/[post-id]/route";
@@ -125,7 +126,16 @@ describe("access control and privacy", () => {
     );
     expect(commentsRes.status).toBe(404);
 
-    // Followers can see the content.
+    // Non-followers cannot message private accounts.
+    const dmBefore = await sendMessage(
+      request("/api/messages/send", {
+        recipientId: owner.id,
+        content: "sneaky dm",
+      }),
+    );
+    expect(dmBefore.status).toBe(403);
+
+    // Followers can see the content and message.
     const followRes = await createFollow(
       request("/api/follow/create", { followingId: owner.id }),
     );
@@ -135,6 +145,21 @@ describe("access control and privacy", () => {
       { params: Promise.resolve({ "post-id": created.post.id }) },
     );
     expect(detailAfterFollow.status).toBe(200);
+    const detailData = (await detailAfterFollow.json()) as Record<
+      string,
+      unknown
+    >;
+    expect(detailData).not.toHaveProperty("deletedAt");
+    expect(detailData).not.toHaveProperty("moderationStatus");
+    expect(detailData).not.toHaveProperty("status");
+    expect(detailData).not.toHaveProperty("scheduledAt");
+    const dmAfter = await sendMessage(
+      request("/api/messages/send", {
+        recipientId: owner.id,
+        content: "hello after follow",
+      }),
+    );
+    expect(dmAfter.status).toBe(201);
   });
 
   it("does not let other users read notifications or private data via /api/users/get", async () => {

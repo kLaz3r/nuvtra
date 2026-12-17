@@ -1,7 +1,7 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
-import { profileViews, users } from "~/server/db/schema";
+import { follows, profileViews, users } from "~/server/db/schema";
 import { isBlockedBetween } from "~/server/blocks";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
@@ -33,13 +33,25 @@ export async function POST(request: Request) {
     }
     const target = await db.query.users.findFirst({
       where: and(eq(users.id, userId), isNull(users.deletedAt)),
-      columns: { id: true },
+      columns: { id: true, isPrivate: true },
     });
     if (!target) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
     if (await isBlockedBetween(currentUser.id, userId)) {
       return NextResponse.json({ tracked: false });
+    }
+    if (target.isPrivate) {
+      const follow = await db.query.follows.findFirst({
+        where: and(
+          eq(follows.followerId, currentUser.id),
+          eq(follows.followingId, userId),
+        ),
+        columns: { id: true },
+      });
+      if (!follow) {
+        return NextResponse.json({ tracked: false });
+      }
     }
     await db
       .insert(profileViews)

@@ -4,7 +4,7 @@ import { createMessageNotification } from "~/lib/notifications";
 import { getDisplayName } from "~/lib/user";
 import { firstZodError, messageSendSchema } from "~/lib/validation";
 import { db } from "~/server/db";
-import { messages, users } from "~/server/db/schema";
+import { follows, messages, users } from "~/server/db/schema";
 import { isBlockedBetween } from "~/server/blocks";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
@@ -48,10 +48,25 @@ export async function POST(request: Request) {
     }
     const recipient = await db.query.users.findFirst({
       where: and(eq(users.id, recipientId), isNull(users.deletedAt)),
-      columns: { id: true },
+      columns: { id: true, isPrivate: true },
     });
     if (!recipient) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+    if (recipient.isPrivate) {
+      const follow = await db.query.follows.findFirst({
+        where: and(
+          eq(follows.followerId, currentUser.id),
+          eq(follows.followingId, recipientId),
+        ),
+        columns: { id: true },
+      });
+      if (!follow) {
+        return NextResponse.json(
+          { error: "Messaging is unavailable for this account" },
+          { status: 403 },
+        );
+      }
     }
     const [message] = await db
       .insert(messages)

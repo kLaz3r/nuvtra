@@ -1,7 +1,13 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 
-const PUBLIC_PATHS = ["/", "/sign-in", "/sign-up"];
+const PUBLIC_PATHS = [
+  "/",
+  "/sign-in",
+  "/sign-up",
+  "/robots.txt",
+  "/sitemap.xml",
+];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;

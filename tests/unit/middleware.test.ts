@@ -16,6 +16,13 @@ describe("middleware route protection", () => {
     expect(response.status).toBe(200);
   });
 
+  it("allows robots.txt and sitemap.xml for crawlers", () => {
+    const robots = middleware(new NextRequest("http://localhost:3000/robots.txt"));
+    const sitemap = middleware(new NextRequest("http://localhost:3000/sitemap.xml"));
+    expect(robots.status).toBe(200);
+    expect(sitemap.status).toBe(200);
+  });
+
   it("does not block API routes so handlers can return proper 401s", () => {
     const response = middleware(
       new NextRequest("http://localhost:3000/api/posts/get"),

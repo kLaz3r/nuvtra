@@ -83,6 +83,23 @@ describe("safety and moderation", () => {
     );
     const post = (await postRes.json()) as { post: { id: string } };
 
+    const selfPostReport = await createReport(
+      jsonRequest("/api/reports", {
+        targetType: "POST",
+        targetId: post.post.id,
+        reason: "spam",
+      }),
+    );
+    expect(selfPostReport.status).toBe(400);
+    const selfUserReport = await createReport(
+      jsonRequest("/api/reports", {
+        targetType: "USER",
+        targetId: userA.id,
+        reason: "self",
+      }),
+    );
+    expect(selfUserReport.status).toBe(400);
+
     asUser(userB);
     const report = await createReport(
       jsonRequest("/api/reports", {

@@ -1,6 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getAnalytics } from "~/app/api/creator/analytics/route";
+import { POST as createFollow } from "~/app/api/follow/create/route";
 import { POST as createPost } from "~/app/api/posts/create/route";
 import { GET as getPostDetail } from "~/app/api/posts/get/[post-id]/route";
 import { GET as getPosts } from "~/app/api/posts/get/route";
@@ -9,6 +10,7 @@ import { POST as publishPost } from "~/app/api/posts/publish/route";
 import { GET as searchPosts } from "~/app/api/search/posts/route";
 import { POST as trackPostView } from "~/app/api/posts/view/route";
 import { POST as trackProfileView } from "~/app/api/profile/view/route";
+import { POST as updateUser } from "~/app/api/users/update/route";
 import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
 
@@ -200,5 +202,41 @@ describe("creator experience", () => {
       analytics.posts.find((item) => item.id === post.post.id)?.views,
     ).toBe(1);
     expect(analytics.growth).toHaveLength(14);
+  });
+
+  it("does not track profile views of private accounts from non-followers", async () => {
+    asUser(userA);
+    const privacyRes = await updateUser(
+      jsonRequest("/api/users/update", { isPrivate: true }),
+    );
+    expect(privacyRes.status).toBe(200);
+
+    asUser(userB);
+    const hiddenView = await trackProfileView(
+      jsonRequest("/api/profile/view", { userId: userA.id }),
+    );
+    expect(((await hiddenView.json()) as { tracked: boolean }).tracked).toBe(
+      false,
+    );
+
+    const followRes = await createFollow(
+      jsonRequest("/api/follow/create", { followingId: userA.id }),
+    );
+    expect(followRes.status).toBe(201);
+    const visibleView = await trackProfileView(
+      jsonRequest("/api/profile/view", { userId: userA.id }),
+    );
+    expect(((await visibleView.json()) as { tracked: boolean }).tracked).toBe(
+      true,
+    );
+
+    asUser(userA);
+    const analyticsRes = await getAnalytics(
+      jsonRequest("/api/creator/analytics"),
+    );
+    const analytics = (await analyticsRes.json()) as {
+      totals: { profileViews: number };
+    };
+    expect(analytics.totals.profileViews).toBe(1);
   });
 });

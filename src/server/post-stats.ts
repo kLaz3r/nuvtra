@@ -81,5 +81,10 @@ export function withPostMeta<
     likedByMe: meta.likeSummary?.likedByMe ?? false,
   };
   delete (result as { likes?: unknown }).likes;
+  // Keep internal moderation/scheduling fields out of public post DTOs.
+  delete (result as { deletedAt?: unknown }).deletedAt;
+  delete (result as { moderationStatus?: unknown }).moderationStatus;
+  delete (result as { status?: unknown }).status;
+  delete (result as { scheduledAt?: unknown }).scheduledAt;
   return result;
 }
