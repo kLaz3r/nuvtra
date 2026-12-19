@@ -1,4 +1,4 @@
-import { and, desc, eq, lt, or } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
@@ -11,9 +11,7 @@ type CommentCursor = { timestamp?: unknown; id?: unknown };
 export async function GET(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const viewerId = currentUser?.id ?? null;
 
     const { searchParams } = new URL(request.url);
     const postId = searchParams.get("postId");
@@ -25,13 +23,15 @@ export async function GET(request: Request) {
     }
 
     const post = await db.query.posts.findFirst({
-      where: and(eq(posts.id, postId), eq(posts.status, "published")),
+      where: and(
+        eq(posts.id, postId),
+        eq(posts.status, "published"),
+        eq(posts.moderationStatus, "visible"),
+        isNull(posts.deletedAt),
+      ),
       columns: { id: true, authorId: true },
     });
-    if (
-      !post ||
-      !(await canViewAuthorContent(currentUser.id, post.authorId))
-    ) {
+    if (!post || !(await canViewAuthorContent(viewerId, post.authorId))) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 

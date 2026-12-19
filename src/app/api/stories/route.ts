@@ -1,26 +1,20 @@
-import { desc } from "drizzle-orm";
+import { and, desc, gt } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { isAllowedMediaUrl } from "~/lib/validation";
 import { db } from "~/server/db";
 import { stories } from "~/server/db/schema";
 import { getUserFromRequest } from "~/server/session";
-import { getHiddenAuthorIds } from "~/server/visibility";
+import { getAuthorVisibilityFilter } from "~/server/visibility";
 
 export async function GET(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
+    const viewerId = currentUser?.id ?? null;
     const rows = await db.query.stories.findMany({
-      where: (stories, { and, gt, notInArray }) =>
-        and(
-          gt(stories.expiresAt, new Date()),
-          hiddenAuthorIds.length > 0
-            ? notInArray(stories.authorId, hiddenAuthorIds)
-            : undefined,
-        ),
+      where: and(
+        gt(stories.expiresAt, new Date()),
+        getAuthorVisibilityFilter(viewerId, stories.authorId),
+      ),
       with: {
         author: {
           columns: {

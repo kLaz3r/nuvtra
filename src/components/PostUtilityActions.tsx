@@ -23,7 +23,7 @@ export function PostUtilityActions({
   const [collectionMessage, setCollectionMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!saved) return;
+    if (!saved || !session?.user) return;
     void (async () => {
       const res = await fetch("/api/collections");
       if (!res.ok) return;
@@ -32,7 +32,7 @@ export function PostUtilityActions({
       };
       setCollections(data.collections);
     })();
-  }, [saved]);
+  }, [saved, session?.user]);
 
   const handleAddToCollection = async (collectionId: string) => {
     if (!collectionId) return;
@@ -48,7 +48,11 @@ export function PostUtilityActions({
   };
 
   const handleToggleSave = async () => {
-    if (!session?.user || isPending) return;
+    if (!session?.user) {
+      router.push("/sign-in");
+      return;
+    }
+    if (isPending) return;
     const nextSaved = !saved;
     setSaved(nextSaved);
     setIsPending(true);
@@ -94,11 +98,17 @@ export function PostUtilityActions({
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm sm:gap-3">
       <IconButton
-        label={saved ? "Salvat" : "Salvează"}
+        label={
+          !session?.user
+            ? "Autentifică-te pentru a salva"
+            : saved
+              ? "Salvat"
+              : "Salvează"
+        }
         variant="outline"
         size="sm"
         onClick={() => void handleToggleSave()}
-        disabled={!session?.user || isPending}
+        disabled={isPending}
         className={
           saved
             ? "border-primary bg-primary/10 text-primary"

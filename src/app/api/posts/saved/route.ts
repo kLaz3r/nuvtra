@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lt, notInArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
@@ -10,7 +10,7 @@ import {
 } from "~/server/post-stats";
 import { getUserFromRequest } from "~/server/session";
 import { publicUserColumns } from "~/server/users";
-import { getHiddenAuthorIds } from "~/server/visibility";
+import { getAuthorVisibilityFilter } from "~/server/visibility";
 
 type SavedCursor = { timestamp?: unknown; id?: unknown };
 
@@ -63,7 +63,6 @@ export async function GET(request: Request) {
     if (pageSaved.length === 0) {
       return NextResponse.json({ posts: [], nextCursor: null });
     }
-    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
     const postConditions = [
       inArray(
         posts.id,
@@ -72,10 +71,8 @@ export async function GET(request: Request) {
       eq(posts.status, "published"),
       eq(posts.moderationStatus, "visible"),
       isNull(posts.deletedAt),
+      getAuthorVisibilityFilter(currentUser.id, posts.authorId),
     ];
-    if (hiddenAuthorIds.length > 0) {
-      postConditions.push(notInArray(posts.authorId, hiddenAuthorIds));
-    }
 
     const fullPosts = await db.query.posts.findMany({
       where: and(...postConditions),

@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { isUniqueViolation } from "~/lib/db-errors";
 import { extractHashtags } from "~/lib/hashtags";
 import { extractMentions } from "~/lib/mentions";
+import { toOwnPostDto } from "~/lib/post-mapper";
 import { firstZodError, postCreateSchema } from "~/lib/validation";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
-import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
@@ -71,7 +71,6 @@ export async function POST(request: Request) {
       .returning();
 
     if (status === "published" && created) {
-      invalidateProfileCache();
       await notifyMentions({
         usernames: mentions,
         actorId: currentUser.id,
@@ -81,9 +80,15 @@ export async function POST(request: Request) {
       });
     }
 
+    if (!created) {
+      return NextResponse.json(
+        { error: "Failed to create post" },
+        { status: 500 },
+      );
+    }
     return NextResponse.json({
       message: "Post created successfully",
-      post: created,
+      post: toOwnPostDto(created),
     });
   } catch (error: unknown) {
     if (isUniqueViolation(error)) {

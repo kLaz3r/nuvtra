@@ -1,42 +1,10 @@
-import { and, eq, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { db } from "~/server/db";
 import { blocks, follows, users } from "~/server/db/schema";
-import { getBlockedUserIds } from "~/server/blocks";
-
-/**
- * Returns author IDs whose content must never be shown to the given viewer:
- * blocked in either direction, soft-deleted accounts, and private accounts
- * the viewer does not follow.
- */
-export async function getHiddenAuthorIds(viewerId: string): Promise<string[]> {
-  const [blockedIds, hiddenRows] = await Promise.all([
-    getBlockedUserIds(viewerId),
-    db
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        and(
-          ne(users.id, viewerId),
-          or(
-            isNotNull(users.deletedAt),
-            and(
-              eq(users.isPrivate, true),
-              sql`NOT EXISTS (
-                SELECT 1 FROM ${follows}
-                WHERE ${follows.followerId} = ${viewerId}
-                  AND ${follows.followingId} = ${users.id}
-              )`,
-            ),
-          ),
-        ),
-      ),
-  ]);
-
-  const hidden = new Set<string>(blockedIds);
-  for (const row of hiddenRows) hidden.add(row.id);
-  hidden.delete(viewerId);
-  return [...hidden];
-}
+export {
+  getAuthorVisibilityFilter,
+  getNotBlockedFilter,
+} from "~/server/visibility-sql";
 
 /**
  * Central authorization check for reading an author's content.

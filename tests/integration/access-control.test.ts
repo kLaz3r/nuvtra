@@ -72,14 +72,79 @@ afterEach(async () => {
 });
 
 describe("access control and privacy", () => {
-  it("requires authentication for search endpoints", async () => {
+  it("lets guests read public content and search while blocking mutations", async () => {
+    asUser(owner);
+    await updateUser(request("/api/users/update", { isPrivate: true }));
+    const privatePostRes = await createPost(
+      request("/api/posts/create", { bodyText: "Guest private secret" }),
+    );
+    const privatePost = (await privatePostRes.json()) as { post: { id: string } };
+
+    asUser(viewer);
+    const publicPostRes = await createPost(
+      request("/api/posts/create", { bodyText: "Guest visible post" }),
+    );
+    const publicPost = (await publicPostRes.json()) as { post: { id: string } };
+
     asUser(null);
+    const feedRes = await getPosts(request("/api/posts/get?tab=for-you&limit=30"));
+    expect(feedRes.status).toBe(200);
+    const feed = (await feedRes.json()) as { posts: { id: string }[] };
+    expect(feed.posts.some((post) => post.id === publicPost.post.id)).toBe(true);
+    expect(feed.posts.some((post) => post.id === privatePost.post.id)).toBe(false);
+
+    const detailRes = await getPostDetail(
+      request(`/api/posts/get/${publicPost.post.id}`),
+      { params: Promise.resolve({ "post-id": publicPost.post.id }) },
+    );
+    expect(detailRes.status).toBe(200);
+    const commentsRes = await getComments(
+      request(`/api/comments/get?postId=${publicPost.post.id}`),
+    );
+    expect(commentsRes.status).toBe(200);
+    const privateDetailRes = await getPostDetail(
+      request(`/api/posts/get/${privatePost.post.id}`),
+      { params: Promise.resolve({ "post-id": privatePost.post.id }) },
+    );
+    expect(privateDetailRes.status).toBe(404);
+
     const usersRes = await searchUsers(
       request(`/api/search/users?searchQuery=${owner.username}`),
     );
-    expect(usersRes.status).toBe(401);
-    const postsRes = await searchPosts(request("/api/search/posts?searchQuery=x"));
-    expect(postsRes.status).toBe(401);
+    expect(usersRes.status).toBe(200);
+    const postsRes = await searchPosts(
+      request("/api/search/posts?searchQuery=Guest%20visible"),
+    );
+    expect(postsRes.status).toBe(200);
+    const searchData = (await postsRes.json()) as { posts: { id: string }[] };
+    expect(searchData.posts.some((post) => post.id === publicPost.post.id)).toBe(true);
+    expect(searchData.posts.some((post) => post.id === privatePost.post.id)).toBe(false);
+
+    expect(
+      (
+        await createPost(request("/api/posts/create", { bodyText: "Guest post" }))
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await createLike(
+          request("/api/like/create", { postId: publicPost.post.id }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await createComment(
+          request("/api/comments/create", {
+            postId: publicPost.post.id,
+            content: "guest comment",
+          }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (await getPosts(request("/api/posts/get?tab=following"))).status,
+    ).toBe(401);
   });
 
   it("enforces private accounts across feed, search, detail and interactions", async () => {

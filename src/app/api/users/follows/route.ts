@@ -11,11 +11,15 @@ type FollowCursor = { timestamp?: unknown; id?: unknown };
 export async function GET(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const viewerId = currentUser?.id ?? null;
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId") ?? currentUser.id;
+    const userId = searchParams.get("userId") ?? viewerId;
+    if (!userId) {
+      return NextResponse.json(
+        { error: "User ID is required" },
+        { status: 400 },
+      );
+    }
     const type = searchParams.get("type");
     if (type !== "followers" && type !== "following") {
       return NextResponse.json({ error: "Invalid list type" }, { status: 400 });
@@ -32,19 +36,22 @@ export async function GET(request: Request) {
     }
 
     if (
-      target.id !== currentUser.id &&
-      (await isBlockedBetween(currentUser.id, target.id))
+      viewerId &&
+      target.id !== viewerId &&
+      (await isBlockedBetween(viewerId, target.id))
     ) {
       return NextResponse.json({ users: [], nextCursor: null });
     }
-    if (target.isPrivate && target.id !== currentUser.id) {
-      const isFollowing = await db.query.follows.findFirst({
-        where: and(
-          eq(follows.followerId, currentUser.id),
-          eq(follows.followingId, target.id),
-        ),
-        columns: { id: true },
-      });
+    if (target.isPrivate && target.id !== viewerId) {
+      const isFollowing = viewerId
+        ? await db.query.follows.findFirst({
+            where: and(
+              eq(follows.followerId, viewerId),
+              eq(follows.followingId, target.id),
+            ),
+            columns: { id: true },
+          })
+        : null;
       if (!isFollowing) {
         return NextResponse.json({ users: [], nextCursor: null });
       }

@@ -2,6 +2,7 @@
 
 import { Send, X } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import { FollowSuggestions } from "~/components/FollowSuggestions";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
@@ -11,6 +12,7 @@ import { TrendingTopics } from "~/components/TrendingTopics";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { IconButton } from "~/components/ui/icon-button";
 import type { ApiPost } from "~/lib/post-mapper";
+import { t } from "~/lib/i18n";
 import { getDisplayName } from "~/lib/user";
 
 export type FormData = {
@@ -31,9 +33,10 @@ export type CurrentUser = {
 
 type FeedTab = "for-you" | "following";
 
-const FeedClient = ({ currentUser }: { currentUser: CurrentUser }) => {
+const FeedClient = ({ currentUser }: { currentUser: CurrentUser | null }) => {
   const [activeTab, setActiveTab] = useState<FeedTab>("for-you");
   const [createdPost, setCreatedPost] = useState<ApiPost | null>(null);
+  const isGuest = !currentUser;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-3 py-4 text-text sm:px-4 sm:py-6">
@@ -41,36 +44,48 @@ const FeedClient = ({ currentUser }: { currentUser: CurrentUser }) => {
         <div className="hidden xl:block" aria-hidden="true" />
         <div className="flex w-full max-w-[500px] flex-col items-center gap-4 md:max-w-[650px]">
           <StoriesBar />
-          <CreatePost currentUser={currentUser} onCreated={setCreatedPost} />
-          <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary/30 p-1">
-            <button
-              type="button"
-              onClick={() => setActiveTab("for-you")}
-              aria-pressed={activeTab === "for-you"}
-              className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
-                activeTab === "for-you"
-                  ? "bg-primary text-background"
-                  : "text-text-muted hover:bg-primary/10"
-              }`}
-            >
-              Pentru tine
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("following")}
-              aria-pressed={activeTab === "following"}
-              className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
-                activeTab === "following"
-                  ? "bg-primary text-background"
-                  : "text-text-muted hover:bg-primary/10"
-              }`}
-            >
-              Urmărești
-            </button>
-          </div>
+          {currentUser ? (
+            <CreatePost currentUser={currentUser} onCreated={setCreatedPost} />
+          ) : (
+            <GuestBanner />
+          )}
+          {isGuest ? (
+            <div className="flex w-full items-center justify-center rounded-lg border border-primary/30 p-1">
+              <span className="flex-1 rounded-md bg-primary px-4 py-2 text-center text-sm font-semibold text-background">
+                {t("feed.tab.forYou")}
+              </span>
+            </div>
+          ) : (
+            <div className="flex w-full items-center justify-center gap-2 rounded-lg border border-primary/30 p-1">
+              <button
+                type="button"
+                onClick={() => setActiveTab("for-you")}
+                aria-pressed={activeTab === "for-you"}
+                className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
+                  activeTab === "for-you"
+                    ? "bg-primary text-background"
+                    : "text-text-muted hover:bg-primary/10"
+                }`}
+              >
+                {t("feed.tab.forYou")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("following")}
+                aria-pressed={activeTab === "following"}
+                className={`flex-1 rounded-md px-4 py-2 text-sm font-semibold transition-all duration-200 active:scale-[0.98] ${
+                  activeTab === "following"
+                    ? "bg-primary text-background"
+                    : "text-text-muted hover:bg-primary/10"
+                }`}
+              >
+                {t("feed.tab.following")}
+              </button>
+            </div>
+          )}
           <InfinitePosts
-            key={activeTab}
-            tab={activeTab}
+            key={isGuest ? "guest-for-you" : activeTab}
+            tab={isGuest ? "for-you" : activeTab}
             newPost={activeTab === "for-you" ? createdPost : null}
           />
         </div>
@@ -82,6 +97,27 @@ const FeedClient = ({ currentUser }: { currentUser: CurrentUser }) => {
     </div>
   );
 };
+
+const GuestBanner = () => (
+  <div className="flex w-full flex-col gap-3 rounded-lg border border-primary/30 bg-background p-4 text-sm shadow-post sm:p-5">
+    <p className="font-semibold text-primary">{t("feed.guest.title")}</p>
+    <p className="text-text-muted">{t("feed.guest.description")}</p>
+    <div className="flex flex-wrap gap-2">
+      <Link
+        href="/sign-in"
+        className="rounded-md border border-primary px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+      >
+        Autentifică-te
+      </Link>
+      <Link
+        href="/sign-up"
+        className="rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-background transition-opacity hover:opacity-90"
+      >
+        Creează cont
+      </Link>
+    </div>
+  </div>
+);
 
 const CreatePost = ({
   currentUser,
@@ -95,16 +131,28 @@ const CreatePost = ({
     mediaUrls: [],
   });
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [status, setStatus] = useState<"published" | "draft" | "scheduled">(
+    "published",
+  );
+  const [scheduledAt, setScheduledAt] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
     if (!formData.bodyText.trim()) {
-      setError("Scrie ceva înainte de posta.");
+      setError(t("feed.composer.emptyError"));
       return;
     }
+    if (status === "scheduled") {
+      if (!scheduledAt || new Date(scheduledAt).getTime() <= Date.now()) {
+        setError(t("feed.composer.scheduleError"));
+        return;
+      }
+    }
     setError(null);
+    setNotice(null);
     setIsSubmitting(true);
     try {
       const response = await fetch("/api/posts/create", {
@@ -114,8 +162,11 @@ const CreatePost = ({
           bodyText: formData.bodyText,
           mediaUrls: formData.mediaUrls,
           image: formData.mediaUrls[0] ?? null,
-          status: "published",
-          scheduledAt: null,
+          status,
+          scheduledAt:
+            status === "scheduled" && scheduledAt
+              ? new Date(scheduledAt).toISOString()
+              : null,
         }),
       });
       if (!response.ok) {
@@ -134,9 +185,21 @@ const CreatePost = ({
           status?: string;
           hashtags?: string[];
           timestamp?: string;
+          scheduledAt?: string | null;
         };
       };
       const created = data.post;
+      if (status !== "published") {
+        setFormData({ bodyText: "", mediaUrls: [] });
+        setStatus("published");
+        setScheduledAt("");
+        setNotice(
+          status === "draft"
+            ? t("feed.composer.draftSaved")
+            : t("feed.composer.scheduled"),
+        );
+        return;
+      }
       onCreated({
         id: created.id,
         content: created.content,
@@ -165,6 +228,8 @@ const CreatePost = ({
         likes: [],
       });
       setFormData({ bodyText: "", mediaUrls: [] });
+      setStatus("published");
+      setScheduledAt("");
     } catch (err) {
       setError(
         err instanceof Error
@@ -205,7 +270,7 @@ const CreatePost = ({
         </label>
         <textarea
           id="create-post-content"
-          placeholder="La ce te gandesti? Folosește #hashtag sau @mention"
+          placeholder={t("feed.composer.placeholder")}
           value={formData.bodyText}
           maxLength={5000}
           onChange={(e) =>
@@ -254,8 +319,8 @@ const CreatePost = ({
             <ImageUploadButton
               readyText={
                 formData.mediaUrls.length === 0
-                  ? "Încarcă poza"
-                  : "Adaugă încă o poză"
+                  ? t("feed.upload.button")
+                  : t("feed.upload.more")
               }
               onUploadComplete={(url) => {
                 setError(null);
@@ -268,18 +333,64 @@ const CreatePost = ({
               className="text-[rgb(var(--background))]"
             />
           ) : (
-            <span className="text-xs text-text-muted">Maximum 4 imagini</span>
+            <span className="text-xs text-text-muted">{t("feed.upload.limit")}</span>
           )}
-          <IconButton
-            type="submit"
-            label={isSubmitting ? "Se posteaza..." : "Posteaza"}
-            variant="primary"
-            size="md"
-            disabled={isSubmitting}
-          >
-            <Send />
-          </IconButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="post-status" className="sr-only">
+              Starea postării
+            </label>
+            <select
+              id="post-status"
+              value={status}
+              onChange={(e) =>
+                setStatus(e.target.value as "published" | "draft" | "scheduled")
+              }
+              className="rounded-md border border-primary/40 bg-background px-2 py-1.5 text-xs text-text outline-none"
+            >
+              <option value="published">{t("feed.composer.status.published")}</option>
+              <option value="draft">{t("feed.composer.status.draft")}</option>
+              <option value="scheduled">{t("feed.composer.status.scheduled")}</option>
+            </select>
+            {status === "scheduled" && (
+              <>
+                <label htmlFor="post-scheduled-at" className="sr-only">
+                  Data și ora programării
+                </label>
+                <input
+                  id="post-scheduled-at"
+                  type="datetime-local"
+                  value={scheduledAt}
+                  min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  required
+                  className="rounded-md border border-primary/40 bg-background px-2 py-1.5 text-xs text-text outline-none"
+                />
+              </>
+            )}
+            <IconButton
+              type="submit"
+              label={
+                isSubmitting
+                  ? t("feed.composer.submitting")
+                  : status === "published"
+                    ? t("feed.composer.submit.published")
+                    : status === "draft"
+                      ? t("feed.composer.submit.draft")
+                      : t("feed.composer.submit.scheduled")
+              }
+              variant="primary"
+              size="md"
+              disabled={isSubmitting}
+            >
+              <Send />
+            </IconButton>
+          </div>
         </div>
+        {notice && (
+          <p role="status" className="text-sm text-primary">
+            {notice}
+          </p>
+        )}
         {error && (
           <p role="alert" className="text-sm text-error">
             {error}

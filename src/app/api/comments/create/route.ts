@@ -5,7 +5,6 @@ import { commentCreateSchema, firstZodError } from "~/lib/validation";
 import { db } from "~/server/db";
 import { comments } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
-import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 import { canViewAuthorContent } from "~/server/visibility";
@@ -66,7 +65,6 @@ export async function POST(request: Request) {
       })
       .returning();
 
-    invalidateProfileCache();
 
     if (post.authorId !== userId) {
       await createNotification({
@@ -87,9 +85,23 @@ export async function POST(request: Request) {
       excludeIds: [post.authorId],
     });
 
+    const created = newComment[0];
+    if (!created) {
+      return NextResponse.json(
+        { error: "Failed to create comment" },
+        { status: 500 },
+      );
+    }
     return NextResponse.json({
       message: "Comment created successfully",
-      comment: newComment[0],
+      comment: {
+        id: created.id,
+        postId: created.postId,
+        authorId: created.authorId,
+        content: created.content,
+        timestamp: created.timestamp,
+        mentions: created.mentions,
+      },
     });
   } catch (error) {
     console.error("Error creating comment:", error);

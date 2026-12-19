@@ -1,10 +1,11 @@
-import { redirect } from "next/navigation";
 import FeedClient, { type CurrentUser } from "~/app/feed/FeedClient";
 import { getCurrentUser } from "~/server/session";
 
 export default async function FeedPage() {
   const sessionUser = await getCurrentUser();
-  if (!sessionUser) redirect("/sign-in");
+  if (!sessionUser) {
+    return <FeedClient currentUser={null} />;
+  }
 
   const user = sessionUser as typeof sessionUser & {
     username?: string | null;

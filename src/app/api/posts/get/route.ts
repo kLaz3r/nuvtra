@@ -1,9 +1,8 @@
-import { and, desc, eq, inArray, isNull, lt, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { follows, posts, savedPosts } from "~/server/db/schema";
-import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import {
   getLikeSummaries,
   getVisibleCommentCounts,
@@ -11,7 +10,7 @@ import {
 } from "~/server/post-stats";
 import { getUserFromRequest } from "~/server/session";
 import { publicUserColumns } from "~/server/users";
-import { getHiddenAuthorIds } from "~/server/visibility";
+import { getAuthorVisibilityFilter } from "~/server/visibility";
 
 type FeedCursor = {
   timestamp?: unknown;
@@ -37,17 +36,21 @@ async function getSavedPostIds(userId: string, postIds: string[]) {
 export async function GET(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    await publishDueScheduledPosts();
-    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
+    const viewerId = currentUser?.id ?? null;
 
     const { searchParams } = new URL(request.url);
     const limit = parseLimit(searchParams.get("limit"), 10, 30);
     const tab =
       searchParams.get("tab") === "following" ? "following" : "for-you";
+    const cacheHeaders = viewerId
+      ? { "Cache-Control": "private, no-store" }
+      : {
+          "Cache-Control": "public, s-maxage=15, stale-while-revalidate=30",
+        };
     const cursor = decodeCursor<FeedCursor>(searchParams.get("cursor"));
+    if (tab === "following" && !currentUser) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
 
     let cursorDate: Date | null = null;
     if (cursor) {
@@ -60,7 +63,7 @@ export async function GET(request: Request) {
       }
     }
 
-    if (tab === "following") {
+    if (tab === "following" && currentUser) {
       const followedRows = await db
         .select({ followingId: follows.followingId })
         .from(follows)
@@ -75,10 +78,8 @@ export async function GET(request: Request) {
         eq(posts.status, "published"),
         eq(posts.moderationStatus, "visible"),
         isNull(posts.deletedAt),
+        getAuthorVisibilityFilter(viewerId, posts.authorId),
       ];
-      if (hiddenAuthorIds.length > 0) {
-        conditions.push(notInArray(posts.authorId, hiddenAuthorIds));
-      }
       if (cursor && cursorDate && typeof cursor.id === "string") {
         conditions.push(
           or(
@@ -105,6 +106,7 @@ export async function GET(request: Request) {
         getVisibleCommentCounts(pageIds),
         getLikeSummaries(pageIds, currentUser.id),
       ]);
+      // `currentUser` is guaranteed inside this branch above.
       const last = page[page.length - 1];
       const nextCursor =
         hasMore && last
@@ -114,17 +116,20 @@ export async function GET(request: Request) {
             })
           : null;
 
-      return NextResponse.json({
-        posts: page.map((post) =>
-          withPostMeta(post, {
-            saved: savedIds.has(post.id),
-            suggested: false,
-            commentsCount: commentCounts.get(post.id) ?? 0,
-            likeSummary: likeSummaries.get(post.id),
-          }),
-        ),
-        nextCursor,
-      });
+      return NextResponse.json(
+        {
+          posts: page.map((post) =>
+            withPostMeta(post, {
+              saved: savedIds.has(post.id),
+              suggested: false,
+              commentsCount: commentCounts.get(post.id) ?? 0,
+              likeSummary: likeSummaries.get(post.id),
+            }),
+          ),
+          nextCursor,
+        },
+        { headers: cacheHeaders },
+      );
     }
 
     // "For You": rank posts by overlap with hashtags from liked, saved, and
@@ -146,50 +151,53 @@ export async function GET(request: Request) {
       }
     }
     if (interestTags === null) {
-      const interestRows = await db.execute<{ tag: string }>(sql`
-        SELECT DISTINCT tag FROM (
-          SELECT unnest(p.hashtags) AS tag
-          FROM nuvtra_post p
-          JOIN nuvtra_like l ON l.post_id = p.id
-          WHERE l.user_id = ${currentUser.id}
-          UNION
-          SELECT unnest(p.hashtags) AS tag
-          FROM nuvtra_post p
-          JOIN nuvtra_follow f ON f.following_id = p.author_id
-          WHERE f.follower_id = ${currentUser.id}
-          UNION
-          SELECT unnest(p.hashtags) AS tag
-          FROM nuvtra_post p
-          JOIN nuvtra_saved_post s ON s.post_id = p.id
-          WHERE s.user_id = ${currentUser.id}
-        ) interest
-        WHERE tag <> ''
-      `);
-      interestTags = Array.from(interestRows)
-        .map((row) => row.tag)
-        .filter(Boolean);
+      if (!currentUser) {
+        interestTags = [];
+      } else {
+        const interestRows = await db.execute<{ tag: string; usage: number }>(sql`
+          SELECT tag, count(*)::int AS usage FROM (
+            SELECT unnest(p.hashtags) AS tag
+            FROM nuvtra_post p
+            JOIN nuvtra_like l ON l.post_id = p.id
+            WHERE l.user_id = ${currentUser.id}
+            UNION ALL
+            SELECT unnest(p.hashtags) AS tag
+            FROM nuvtra_post p
+            JOIN nuvtra_follow f ON f.following_id = p.author_id
+            WHERE f.follower_id = ${currentUser.id}
+            UNION ALL
+            SELECT unnest(p.hashtags) AS tag
+            FROM nuvtra_post p
+            JOIN nuvtra_saved_post s ON s.post_id = p.id
+            WHERE s.user_id = ${currentUser.id}
+          ) interest
+          WHERE tag <> ''
+          GROUP BY tag
+          ORDER BY usage DESC, tag ASC
+          LIMIT 30
+        `);
+        interestTags = Array.from(interestRows)
+          .map((row) => row.tag)
+          .filter(Boolean);
+      }
     }
 
     const hasInterests = interestTags.length > 0;
     const interestJson = JSON.stringify(interestTags);
     const relevanceExpr = hasInterests
-      ? sql<number>`(
-          SELECT count(*)::int
-          FROM unnest(${posts.hashtags}) AS post_tag
-          WHERE post_tag = ANY(
-            ARRAY(SELECT jsonb_array_elements_text(${interestJson}::jsonb))
-          )
-        )`
+      ? sql<number>`cardinality(ARRAY(
+          SELECT unnest(${posts.hashtags})
+          INTERSECT
+          SELECT unnest(ARRAY(SELECT jsonb_array_elements_text(${interestJson}::jsonb)))
+        ))::int`
       : sql<number>`0::int`;
 
     const forYouConditions: SQL[] = [
       eq(posts.status, "published"),
       eq(posts.moderationStatus, "visible"),
       isNull(posts.deletedAt),
+      getAuthorVisibilityFilter(viewerId, posts.authorId),
     ];
-    if (hiddenAuthorIds.length > 0) {
-      forYouConditions.push(notInArray(posts.authorId, hiddenAuthorIds));
-    }
     if (cursor && cursorDate && typeof cursor.id === "string") {
       const cursorRelevance =
         typeof cursor.relevance === "number"
@@ -253,9 +261,11 @@ export async function GET(request: Request) {
       },
     });
     const [savedIds, commentCounts, likeSummaries] = await Promise.all([
-      getSavedPostIds(currentUser.id, ids),
+      currentUser
+        ? getSavedPostIds(currentUser.id, ids)
+        : Promise.resolve(new Set<string>()),
       getVisibleCommentCounts(ids),
-      getLikeSummaries(ids, currentUser.id),
+      getLikeSummaries(ids, viewerId),
     ]);
     const postById = new Map(fullPosts.map((post) => [post.id, post]));
     const relevanceById = new Map(
@@ -268,7 +278,7 @@ export async function GET(request: Request) {
       .map((post) =>
         withPostMeta(post, {
           saved: savedIds.has(post.id),
-          suggested: (relevanceById.get(post.id) ?? 0) > 0,
+          suggested: Boolean(currentUser) && (relevanceById.get(post.id) ?? 0) > 0,
           commentsCount: commentCounts.get(post.id) ?? 0,
           likeSummary: likeSummaries.get(post.id),
         }),
@@ -285,7 +295,10 @@ export async function GET(request: Request) {
           })
         : null;
 
-    return NextResponse.json({ posts: orderedPosts, nextCursor });
+    return NextResponse.json(
+      { posts: orderedPosts, nextCursor },
+      { headers: cacheHeaders },
+    );
   } catch (error) {
     console.error("Error fetching posts:", error);
     return NextResponse.json(

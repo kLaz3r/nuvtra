@@ -5,17 +5,26 @@ const PUBLIC_PATHS = [
   "/",
   "/sign-in",
   "/sign-up",
+  "/feed",
+  "/search",
   "/robots.txt",
   "/sitemap.xml",
 ];
+
+function isPublicPath(pathname: string): boolean {
+  const normalized =
+    pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (PUBLIC_PATHS.includes(normalized)) return true;
+  // Guests can browse posts and profiles read-only; other app areas require auth.
+  if (normalized.startsWith("/post/")) return true;
+  if (/^\/user\/[^/]+$/.test(normalized)) return true;
+  return false;
+}
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = getSessionCookie(request);
 
-  const isPublicPath = PUBLIC_PATHS.some(
-    (path) => pathname === path || pathname.startsWith(`${path}/`),
-  );
   const isAuthPage = pathname === "/sign-in" || pathname === "/sign-up";
 
   // API routes perform their own session validation. For mutating requests,
@@ -56,7 +65,7 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (!sessionCookie && !isPublicPath) {
+  if (!sessionCookie && !isPublicPath(pathname)) {
     const signInUrl = new URL("/sign-in", request.url);
     signInUrl.searchParams.set("redirect", pathname);
     return NextResponse.redirect(signInUrl);

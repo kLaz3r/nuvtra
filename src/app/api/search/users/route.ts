@@ -1,11 +1,12 @@
-import { and, asc, eq, gt, ilike, isNull, notInArray, or } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, isNull, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { users } from "~/server/db/schema";
-import { getBlockedUserIds } from "~/server/blocks";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 import { publicUserSelect } from "~/server/users";
+import { getNotBlockedFilter } from "~/server/visibility";
 
 type UserCursor = { username?: unknown; id?: unknown };
 
@@ -16,9 +17,14 @@ function escapeLike(value: string) {
 export async function GET(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "search:users",
+      identifier: currentUser?.id ?? undefined,
+      limit: 120,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
 
     const { searchParams } = new URL(request.url);
     const searchQuery = (searchParams.get("searchQuery") ?? "").trim();
@@ -38,10 +44,7 @@ export async function GET(request: Request) {
         ilike(users.bio, pattern),
       )!,
     ];
-    const blockedIds = await getBlockedUserIds(currentUser.id);
-    if (blockedIds.length > 0) {
-      filters.push(notInArray(users.id, blockedIds));
-    }
+    filters.push(getNotBlockedFilter(currentUser?.id ?? null, users.id));
 
     if (cursor) {
       if (

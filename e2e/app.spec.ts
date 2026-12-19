@@ -69,9 +69,15 @@ test.afterAll(async () => {
 test("unauthenticated visitor is redirected from private route", async ({
   page,
 }) => {
-  await page.goto("/feed");
+  await page.goto("/settings");
   await expect(page).toHaveURL(/\/sign-in/);
   await expect(page.getByRole("heading", { name: /Bine ai venit/ })).toBeVisible();
+});
+
+test("guest can browse the feed read-only", async ({ page }) => {
+  await page.goto("/feed");
+  await expect(page).toHaveURL(/\/feed/);
+  await expect(page.getByText("Navighezi ca vizitator")).toBeVisible();
 });
 
 test("authenticated user can create and delete a post; other users cannot delete it", async ({

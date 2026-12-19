@@ -72,14 +72,23 @@ export default function FollowButton({
     }
   };
 
-  // Don't show the button if user is not loaded or trying to follow themselves
+  // Don't show the button while session is loading or trying to follow themselves
   if (isPending || user?.id === followingId) {
     return null;
   }
 
-  // Don't show the button if user is not logged in
   if (!user) {
-    return null;
+    return (
+      <IconButton
+        label="Autentifică-te pentru a urmări"
+        variant="outline"
+        size="md"
+        onClick={() => router.push("/sign-in")}
+        {...props}
+      >
+        <UserPlus />
+      </IconButton>
+    );
   }
 
   const label = isLoading ? "Loading..." : isFollowing ? "Nu urmari" : "Urmărește";

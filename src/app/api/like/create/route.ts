@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createNotification } from "~/lib/notifications";
 import { db } from "~/server/db";
 import { likes } from "~/server/db/schema";
-import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 import { canViewAuthorContent } from "~/server/visibility";
@@ -61,7 +60,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, duplicate: true });
     }
 
-    invalidateProfileCache();
     if (post.authorId !== userId) {
       await createNotification({
         type: "LIKE",

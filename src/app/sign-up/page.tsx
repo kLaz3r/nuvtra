@@ -168,6 +168,12 @@ const SignUpPage = () => {
           Logare
         </Link>
       </p>
+      <Link
+        href="/feed"
+        className="rounded-md border border-primary/50 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/10"
+      >
+        Continuă ca vizitator
+      </Link>
     </div>
   );
 };

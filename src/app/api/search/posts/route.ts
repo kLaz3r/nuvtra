@@ -1,17 +1,17 @@
-import { and, desc, eq, ilike, isNull, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { decodeCursor, encodeCursor, parseLimit } from "~/lib/cursor";
 import { db } from "~/server/db";
-import { posts, users } from "~/server/db/schema";
+import { posts, savedPosts, users } from "~/server/db/schema";
 import {
   getLikeSummaries,
   getVisibleCommentCounts,
   withPostMeta,
 } from "~/server/post-stats";
-import { publishDueScheduledPosts } from "~/server/publish-scheduled";
+import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 import { publicUserColumns } from "~/server/users";
-import { getHiddenAuthorIds } from "~/server/visibility";
+import { getAuthorVisibilityFilter } from "~/server/visibility";
 
 type PostCursor = { timestamp?: unknown; id?: unknown };
 
@@ -22,10 +22,15 @@ function escapeLike(value: string) {
 export async function GET(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    await publishDueScheduledPosts();
+    const viewerId = currentUser?.id ?? null;
+    const limited = await enforceRateLimit({
+      request,
+      scope: "search:posts",
+      identifier: viewerId ?? undefined,
+      limit: 120,
+      windowSeconds: 600,
+    });
+    if (limited) return limited;
     const { searchParams } = new URL(request.url);
     const searchQuery = (searchParams.get("searchQuery") ?? "").trim();
     if (!searchQuery) {
@@ -48,12 +53,8 @@ export async function GET(request: Request) {
               AND ${users}.username ILIKE ${pattern}
         )`,
       )!,
+      getAuthorVisibilityFilter(viewerId, posts.authorId),
     ];
-
-    const hiddenAuthorIds = await getHiddenAuthorIds(currentUser.id);
-    if (hiddenAuthorIds.length > 0) {
-      filters.push(notInArray(posts.authorId, hiddenAuthorIds));
-    }
 
     if (cursor) {
       if (
@@ -89,13 +90,25 @@ export async function GET(request: Request) {
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
     const pageIds = page.map((post) => post.id);
-    const [commentCounts, likeSummaries] = await Promise.all([
+    const [commentCounts, likeSummaries, savedRows] = await Promise.all([
       getVisibleCommentCounts(pageIds),
-      getLikeSummaries(pageIds, currentUser.id),
+      getLikeSummaries(pageIds, viewerId),
+      viewerId && pageIds.length > 0
+        ? db
+            .select({ postId: savedPosts.postId })
+            .from(savedPosts)
+            .where(
+              and(
+                eq(savedPosts.userId, viewerId),
+                inArray(savedPosts.postId, pageIds),
+              ),
+            )
+        : Promise.resolve([]),
     ]);
+    const savedIds = new Set(savedRows.map((row) => row.postId));
     const pageWithMeta = page.map((post) =>
       withPostMeta(post, {
-        saved: false,
+        saved: savedIds.has(post.id),
         suggested: false,
         commentsCount: commentCounts.get(post.id) ?? 0,
         likeSummary: likeSummaries.get(post.id),

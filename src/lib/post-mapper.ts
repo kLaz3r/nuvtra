@@ -104,3 +104,39 @@ export function mapApiPostToPost(post: ApiPost) {
     likedByMe: post.likedByMe ?? false,
   };
 }
+
+export type OwnPostRow = {
+  id: string;
+  content: string;
+  imageUrl: string | null;
+  mediaUrls: string[];
+  pinned: boolean;
+  status: string;
+  scheduledAt: Date | string | null;
+  timestamp: Date | string;
+  hashtags: string[];
+};
+
+/**
+ * Safe DTO for endpoints that return a post to its author. Strips internal
+ * moderation/deletion fields and never exposes another user's data.
+ */
+export function toOwnPostDto(post: OwnPostRow) {
+  return {
+    id: post.id,
+    content: post.content,
+    imageUrl: post.imageUrl,
+    mediaUrls: post.mediaUrls,
+    pinned: post.pinned,
+    status: post.status,
+    scheduledAt:
+      post.scheduledAt instanceof Date
+        ? post.scheduledAt.toISOString()
+        : post.scheduledAt,
+    timestamp:
+      post.timestamp instanceof Date
+        ? post.timestamp.toISOString()
+        : post.timestamp,
+    hashtags: post.hashtags,
+  };
+}

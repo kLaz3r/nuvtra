@@ -3,7 +3,6 @@ import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { follows, profileViews } from "~/server/db/schema";
-import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import { getUserFromRequest } from "~/server/session";
 
 type PostStatRow = {
@@ -32,7 +31,6 @@ export async function GET(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-    await publishDueScheduledPosts();
 
     const [followerCount] = await db
       .select({ value: count() })

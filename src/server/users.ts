@@ -68,3 +68,40 @@ export const publicUserSelect = {
   isPrivate: users.isPrivate,
   createdAt: users.createdAt,
 } as const;
+
+export type SelfUser = {
+  id: string;
+  name: string;
+  username: string;
+  avatar: string | null;
+  bio: string | null;
+  location: string | null;
+  isPrivate: boolean;
+  verified: boolean;
+  nameChangedAt: Date | null;
+};
+
+/** Safe DTO for the authenticated user's own profile endpoints. */
+export function toSelfUser(user: {
+  id: string;
+  name: string;
+  username: string;
+  avatar: string | null;
+  bio: string | null;
+  location: string | null;
+  isPrivate: boolean;
+  verified: boolean;
+  nameChangedAt: Date | null;
+}): SelfUser {
+  return {
+    id: user.id,
+    name: user.name,
+    username: user.username,
+    avatar: user.avatar,
+    bio: user.bio,
+    location: user.location,
+    isPrivate: user.isPrivate,
+    verified: user.verified,
+    nameChangedAt: user.nameChangedAt,
+  };
+}

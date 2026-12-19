@@ -2,7 +2,7 @@
 "use client";
 
 import { Download, Save, Trash2 } from "lucide-react";
-import { useRouter } from "next/dist/client/components/navigation";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { CountryLabel } from "~/components/CountryLabel";

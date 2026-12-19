@@ -2,6 +2,7 @@
 
 import { Loader2, Send, Trash2, X } from "lucide-react";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ImageUploadButton } from "~/components/ImageUploadButton";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
@@ -29,6 +30,7 @@ type Story = {
 
 export function StoriesBar() {
   const { data: session } = useSession();
+  const router = useRouter();
   const [stories, setStories] = useState<Story[]>([]);
   const [selected, setSelected] = useState<Story | null>(null);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -97,7 +99,13 @@ export function StoriesBar() {
       <div className="flex w-full items-start gap-4 overflow-x-auto rounded-lg border border-primary/30 bg-background p-4 shadow-post">
         <button
           type="button"
-          onClick={() => setIsCreateOpen(true)}
+          onClick={() => {
+            if (!session?.user) {
+              router.push("/sign-in");
+              return;
+            }
+            setIsCreateOpen(true);
+          }}
           className="group flex shrink-0 flex-col items-center gap-1"
         >
           <div className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-primary text-2xl font-bold text-primary transition-all duration-200 group-hover:scale-105 group-hover:bg-primary/10">

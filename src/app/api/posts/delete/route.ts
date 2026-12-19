@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { deleteManagedBlobs } from "~/server/blob-cleanup";
-import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
@@ -50,7 +49,6 @@ export async function POST(request: Request) {
     }
 
     await deleteManagedBlobs([deleted.imageUrl, ...deleted.mediaUrls]);
-    invalidateProfileCache();
 
     return NextResponse.json({ success: true, deletedAt: deleted.deletedAt });
   } catch (error) {

@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       .set({ deletedAt: new Date() })
       .where(eq(users.id, currentUser.id));
     await db.delete(sessions).where(eq(sessions.userId, currentUser.id));
-    invalidateProfileCache();
+    invalidateProfileCache(currentUser.id, currentUser.username);
 
     await deleteManagedBlobs([
       user?.avatar,

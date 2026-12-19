@@ -10,6 +10,7 @@ export const env = createEnv({
     BETTER_AUTH_URL: z.string().url().optional(),
     BLOB_READ_WRITE_TOKEN: z.string().min(1),
     ALLOWED_MEDIA_HOSTS: z.string().optional(),
+    CRON_SECRET: z.string().min(16).optional(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -24,6 +25,7 @@ export const env = createEnv({
     BETTER_AUTH_URL: process.env.BETTER_AUTH_URL,
     BLOB_READ_WRITE_TOKEN: process.env.BLOB_READ_WRITE_TOKEN,
     ALLOWED_MEDIA_HOSTS: process.env.ALLOWED_MEDIA_HOSTS,
+    CRON_SECRET: process.env.CRON_SECRET,
     NEXT_PUBLIC_ANALYTICS_SRC: process.env.NEXT_PUBLIC_ANALYTICS_SRC,
     NEXT_PUBLIC_ANALYTICS_WEBSITE_ID:
       process.env.NEXT_PUBLIC_ANALYTICS_WEBSITE_ID,

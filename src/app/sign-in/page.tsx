@@ -109,6 +109,16 @@ const SignInPage = () => {
           Creează unul nou
         </Link>
       </p>
+      <Link
+        href="/feed"
+        className="rounded-md border border-primary/50 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/10"
+      >
+        Continuă ca vizitator
+      </Link>
+      <p className="max-w-sm text-center text-xs text-text-muted">
+        În modul vizitator poți doar să vezi postările și profilurile publice.
+        Postarea, like-urile, comentariile și mesajele necesită autentificare.
+      </p>
     </div>
   );
 };

@@ -9,9 +9,7 @@ import { canViewAuthorContent } from "~/server/visibility";
 export async function GET(request: Request) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const viewerId = currentUser?.id ?? null;
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
     if (!userId) {
@@ -27,14 +25,14 @@ export async function GET(request: Request) {
     if (!target) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
-    const canView = await canViewAuthorContent(currentUser.id, target.id);
+    const canView = await canViewAuthorContent(viewerId, target.id);
     if (!canView) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
     try {
       const page = await getProfilePosts({
         authorId: target.id,
-        viewerId: currentUser.id,
+        viewerId,
         cursor: searchParams.get("cursor"),
         limit: searchParams.get("limit")
           ? Number(searchParams.get("limit"))

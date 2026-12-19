@@ -2,11 +2,13 @@
 
 import { UserPlus } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { CountryLabel } from "~/components/CountryLabel";
 import { IconButton } from "~/components/ui/icon-button";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
+import { useSession } from "~/lib/auth-client";
 import { getDisplayName } from "~/lib/user";
 
 type Suggestion = {
@@ -22,6 +24,8 @@ type Suggestion = {
 };
 
 export function FollowSuggestions() {
+  const { data: session } = useSession();
+  const router = useRouter();
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
@@ -36,6 +40,10 @@ export function FollowSuggestions() {
   }, []);
 
   const handleFollow = async (userId: string) => {
+    if (!session?.user) {
+      router.push("/sign-in");
+      return;
+    }
     setPendingId(userId);
     try {
       const res = await fetch("/api/follow/create", {
@@ -95,7 +103,11 @@ export function FollowSuggestions() {
               </p>
             </div>
             <IconButton
-              label="Urmărește"
+              label={
+                session?.user
+                  ? "Urmărește"
+                  : "Autentifică-te pentru a urmări"
+              }
               variant="primary"
               size="sm"
               disabled={pendingId === suggestion.id}

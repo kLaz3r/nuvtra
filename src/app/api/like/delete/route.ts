@@ -2,7 +2,6 @@ import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { likes, notifications } from "~/server/db/schema";
-import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
@@ -46,7 +45,6 @@ export async function POST(req: Request) {
         ),
       );
 
-    invalidateProfileCache();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting like:", error);

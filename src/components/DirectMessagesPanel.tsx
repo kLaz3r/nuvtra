@@ -10,6 +10,7 @@ import { Input } from "~/components/ui/input";
 import { useSession } from "~/lib/auth-client";
 import { getDisplayName } from "~/lib/user";
 import { startVisibilityAwarePolling } from "~/lib/polling";
+import { subscribeToNotificationEvents } from "~/lib/realtime";
 import { VerifiedBadge } from "~/components/VerifiedBadge";
 
 type Conversation = {
@@ -110,21 +111,36 @@ export function DirectMessagesPanel({
   useEffect(() => {
     if (!open) return;
     setIsLoadingConversations(true);
-    return startVisibilityAwarePolling(async () => {
+    const stopPolling = startVisibilityAwarePolling(async () => {
       await fetchConversations();
       setIsLoadingConversations(false);
-    }, 15000);
+    }, 60000);
+    const unsubscribe = subscribeToNotificationEvents(() => {
+      void fetchConversations();
+    });
+    return () => {
+      stopPolling();
+      unsubscribe();
+    };
   }, [open, fetchConversations]);
 
   useEffect(() => {
     if (!open || !selectedUserId) return;
     setMessages([]);
     setCursor(null);
-    return startVisibilityAwarePolling(
+    const stopPolling = startVisibilityAwarePolling(
       () => fetchMessages(selectedUserId),
-      8000,
+      30000,
     );
-  }, [open, selectedUserId, fetchMessages]);
+    const unsubscribe = subscribeToNotificationEvents(() => {
+      void fetchMessages(selectedUserId);
+      void fetchConversations();
+    });
+    return () => {
+      stopPolling();
+      unsubscribe();
+    };
+  }, [open, selectedUserId, fetchMessages, fetchConversations]);
 
   useEffect(() => {
     if (!selectedUserId) {

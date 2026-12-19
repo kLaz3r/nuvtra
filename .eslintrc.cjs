@@ -4,6 +4,7 @@ const config = {
   "parserOptions": {
     "project": true
   },
+  "ignorePatterns": ["next-env.d.ts", ".next/**"],
   "plugins": [
     "@typescript-eslint",
     "drizzle"

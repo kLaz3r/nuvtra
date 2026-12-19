@@ -4,9 +4,28 @@ import { middleware } from "~/middleware";
 
 describe("middleware route protection", () => {
   it("redirects unauthenticated visitors from private routes to sign-in", () => {
-    const response = middleware(new NextRequest("http://localhost:3000/feed"));
-    expect(response.status).toBe(307);
-    expect(response.headers.get("location")).toContain("/sign-in");
+    for (const path of ["/settings", "/creator", "/messages", "/saved", "/admin"]) {
+      const response = middleware(new NextRequest(`http://localhost:3000${path}`));
+      expect(response.status).toBe(307);
+      expect(response.headers.get("location")).toContain("/sign-in");
+    }
+  });
+
+  it("allows guests to browse public read-only routes", () => {
+    for (const path of [
+      "/feed",
+      "/search",
+      "/post/post-123",
+      "/user/user-123",
+      "/user/user-123/followers",
+    ]) {
+      const response = middleware(new NextRequest(`http://localhost:3000${path}`));
+      if (path.endsWith("/followers")) {
+        expect(response.status).toBe(307);
+      } else {
+        expect(response.status).toBe(200);
+      }
+    }
   });
 
   it("allows public auth pages", () => {

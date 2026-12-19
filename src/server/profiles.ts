@@ -63,15 +63,45 @@ async function loadProfile(slug: string): Promise<CachedProfile | null> {
   };
 }
 
-export const getCachedProfile = unstable_cache(loadProfile, ["public-profile"], {
-  revalidate: 60,
-  tags: ["profiles"],
-});
+export async function getCachedProfile(
+  slug: string,
+): Promise<CachedProfile | null> {
+  const normalized = slug.toLowerCase();
+  const cached = unstable_cache(
+    loadProfile,
+    ["public-profile", normalized],
+    {
+      revalidate: 60,
+      tags: ["profiles", `profile:${normalized}`],
+    },
+  );
+  return cached(slug);
+}
 
-export function invalidateProfileCache() {
-  try {
-    revalidateTag("profiles");
-  } catch {
-    // Called outside a request/store context (e.g. unit tests); nothing to purge.
+/**
+ * Invalidate only the cache entries for the supplied user ids/usernames.
+ * Falls back to purging all profile entries when no keys are available.
+ */
+export function invalidateProfileCache(
+  ...keys: Array<string | null | undefined>
+) {
+  const tags =
+    keys.length > 0
+      ? Array.from(
+          new Set(
+            keys
+              .filter((key): key is string => typeof key === "string")
+              .map((key) => key.trim().toLowerCase())
+              .filter(Boolean)
+              .map((key) => `profile:${key}`),
+          ),
+        )
+      : ["profiles"];
+  for (const tag of tags) {
+    try {
+      revalidateTag(tag);
+    } catch {
+      // Called outside a request/store context (e.g. unit tests); nothing to purge.
+    }
   }
 }

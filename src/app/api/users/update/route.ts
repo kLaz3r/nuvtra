@@ -7,6 +7,8 @@ import { resolveCountryCode } from "~/lib/countries";
 import { firstZodError, userUpdateSchema } from "~/lib/validation";
 import { deleteManagedBlobs } from "~/server/blob-cleanup";
 import { invalidateProfileCache } from "~/server/profiles";
+import { enforceRateLimit } from "~/server/rate-limit";
+import { toSelfUser } from "~/server/users";
 import { getUserFromRequest } from "~/server/session";
 
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
@@ -17,8 +19,16 @@ export async function POST(request: Request) {
     if (!currentUser) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+    const limited = await enforceRateLimit({
+      request,
+      scope: "users:update",
+      identifier: currentUser.id,
+      limit: 30,
+      windowSeconds: 3600,
+    });
+    if (limited) return limited;
 
-    const parsed = userUpdateSchema.safeParse(await request.json());
+    const parsed = userUpdateSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json(
         { error: firstZodError(parsed.error) },
@@ -118,18 +128,23 @@ export async function POST(request: Request) {
       .where(eq(users.id, currentUser.id))
       .returning();
 
-    if (updatedUser.length === 0) {
+    const updatedUserRow = updatedUser[0];
+    if (!updatedUserRow) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
     if (oldAvatarToDelete) {
       await deleteManagedBlobs([oldAvatarToDelete]);
     }
-    invalidateProfileCache();
+    invalidateProfileCache(
+      currentUser.id,
+      currentUser.username,
+      updatedUserRow.username,
+    );
 
     return NextResponse.json({
       message: "User updated successfully",
-      user: updatedUser[0],
+      user: toSelfUser(updatedUserRow),
     });
   } catch (error: unknown) {
     if (isUniqueViolation(error)) {

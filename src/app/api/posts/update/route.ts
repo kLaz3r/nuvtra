@@ -2,12 +2,12 @@ import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { extractHashtags } from "~/lib/hashtags";
 import { extractMentions } from "~/lib/mentions";
+import { toOwnPostDto } from "~/lib/post-mapper";
 import { firstZodError, postUpdateSchema } from "~/lib/validation";
 import { db } from "~/server/db";
 import { posts } from "~/server/db/schema";
 import { deleteManagedBlobs } from "~/server/blob-cleanup";
 import { notifyMentions } from "~/server/mentions";
-import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
 
@@ -82,7 +82,6 @@ export async function POST(request: Request) {
       );
       await deleteManagedBlobs(removed);
     }
-    invalidateProfileCache();
 
     const newMentions = mentions.filter((m) => !existing.mentions.includes(m));
     await notifyMentions({
@@ -93,7 +92,10 @@ export async function POST(request: Request) {
       context: "într-o postare",
     });
 
-    return NextResponse.json({ post: updated[0] });
+    if (!updated[0]) {
+      return NextResponse.json({ error: "Failed to update post" }, { status: 500 });
+    }
+    return NextResponse.json({ post: toOwnPostDto(updated[0]) });
   } catch (error) {
     console.error("Error updating post:", error);
     return NextResponse.json(

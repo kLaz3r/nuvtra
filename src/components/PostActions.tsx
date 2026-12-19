@@ -131,13 +131,25 @@ export function PostActions({
       </div>
 
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/70 p-4">
+        <div
+          className="fixed inset-0 z-50 flex animate-fade-in items-center justify-center bg-black/70 p-4"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsOpen(false);
+          }}
+        >
           <form
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-post-title"
             onSubmit={(e) => void handleSave(e)}
             className="flex w-full max-w-lg animate-scale-in flex-col gap-4 rounded-lg border border-primary/50 bg-background p-6 text-text"
           >
-            <h2 className="text-xl font-semibold">Editează postarea</h2>
+            <h2 id="edit-post-title" className="text-xl font-semibold">
+              Editează postarea
+            </h2>
             <textarea
+              aria-label="Conținutul postării"
               value={text}
               onChange={(e) => setText(e.target.value)}
               maxLength={5000}

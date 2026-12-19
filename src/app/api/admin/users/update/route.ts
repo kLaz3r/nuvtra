@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { db } from "~/server/db";
 import { sessions, users } from "~/server/db/schema";
 import { getAdminFromRequest } from "~/server/admin";
+import { invalidateProfileCache } from "~/server/profiles";
 
 export async function POST(request: Request) {
   try {
@@ -61,13 +62,15 @@ export async function POST(request: Request) {
         role: users.role,
         deletedAt: users.deletedAt,
       });
-    if (updated.length === 0) {
+    const updatedUser = updated[0];
+    if (!updatedUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
     if (softDelete) {
       await db.delete(sessions).where(eq(sessions.userId, userId));
     }
-    return NextResponse.json({ user: updated[0] });
+    invalidateProfileCache(updatedUser.id, updatedUser.username);
+    return NextResponse.json({ user: updatedUser });
   } catch (error) {
     console.error("Error updating user:", error);
     return NextResponse.json(

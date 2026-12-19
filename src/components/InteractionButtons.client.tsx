@@ -63,7 +63,11 @@ export default function InteractionButtons({
   }, [likes, likesCount, likedByMe, user?.id]);
 
   const handleLikeToggle = async () => {
-    if (!user || isPending) return;
+    if (!user) {
+      router.push("/sign-in");
+      return;
+    }
+    if (isPending) return;
     const previousLiked = liked;
     const previousCount = likesNum;
     const nextLiked = !liked;
@@ -91,11 +95,19 @@ export default function InteractionButtons({
 
   return (
     <div className={cn("flex items-center gap-2", mediaQuery)}>
-      <Tooltip label={liked ? "Apreciat" : "Apreciază"}>
+      <Tooltip
+        label={
+          !user
+            ? "Autentifică-te pentru a aprecia"
+            : liked
+              ? "Apreciat"
+              : "Apreciază"
+        }
+      >
         <button
           type="button"
           onClick={() => void handleLikeToggle()}
-          disabled={!user || isPending}
+          disabled={isPending}
           aria-pressed={liked}
           className={buttonClassName}
         >

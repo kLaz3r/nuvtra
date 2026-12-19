@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
-import { follows, notifications } from "~/server/db/schema";
+import { follows, notifications, users } from "~/server/db/schema";
 import { invalidateProfileCache } from "~/server/profiles";
 import { enforceRateLimit } from "~/server/rate-limit";
 import { getUserFromRequest } from "~/server/session";
@@ -31,6 +31,11 @@ export async function POST(req: Request) {
       );
     }
 
+    const target = await db.query.users.findFirst({
+      where: eq(users.id, followingId),
+      columns: { username: true },
+    });
+
     await db
       .delete(follows)
       .where(
@@ -50,7 +55,12 @@ export async function POST(req: Request) {
         ),
       );
 
-    invalidateProfileCache();
+    invalidateProfileCache(
+      followerId,
+      currentUser.username,
+      followingId,
+      target?.username,
+    );
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("Error deleting follow:", error);

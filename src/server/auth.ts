@@ -4,7 +4,9 @@ import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { env } from "~/env";
+import { resolveCountryCode } from "~/lib/countries";
 import { handleToEmail } from "~/lib/user";
+import { isAllowedMediaUrl } from "~/lib/validation";
 import { db } from "~/server/db";
 import {
   accounts,
@@ -92,13 +94,27 @@ export const auth = betterAuth({
             });
           }
           const rawName = typeof user.name === "string" ? user.name.trim() : "";
-          const displayName = rawName.length > 0 ? rawName : handle;
+          const displayName = rawName.slice(0, 80) || handle;
+          const bio =
+            typeof user.bio === "string" ? user.bio.trim().slice(0, 500) : "";
+          const rawLocation =
+            typeof user.location === "string" ? user.location.trim() : "";
+          const location = rawLocation
+            ? resolveCountryCode(rawLocation).slice(0, 256)
+            : null;
+          const avatar =
+            typeof user.avatar === "string" && isAllowedMediaUrl(user.avatar)
+              ? user.avatar
+              : null;
           return {
             data: {
               ...user,
               email: handleToEmail(handle),
               username: handle,
               name: displayName,
+              bio: bio.length > 0 ? bio : null,
+              location,
+              avatar,
             },
           };
         },

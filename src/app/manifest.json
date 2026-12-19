@@ -1,6 +1,10 @@
 {
+  "id": "/",
   "name": "Nuvtra",
   "short_name": "Nuvtra",
+  "description": "Rețea socială pentru postări, urmăriri și mesaje directe.",
+  "start_url": "/feed",
+  "scope": "/",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",

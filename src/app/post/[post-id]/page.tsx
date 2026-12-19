@@ -2,6 +2,7 @@
 
 import { ChevronDown, Loader2, Send, Trash2 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { type Post as PostType, Post } from "~/components/Post";
@@ -131,18 +132,26 @@ export default function PostPage() {
       </div>
     );
   }
-  if (!user) return null;
   if (!post) return null;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-start gap-4 bg-background px-2 py-6 text-text">
       <div className="flex w-full max-w-[650px] flex-col items-center justify-between gap-4">
         <Post post={post} trackView />
-        <CreateComment postId={postId} />
-        <Comments
-          comments={comments}
-          currentUserId={user.id}
-        />
+        {user ? (
+          <CreateComment postId={postId} />
+        ) : (
+          <div className="flex w-full flex-col items-center gap-2 rounded-lg border border-primary/30 bg-background p-4 text-center text-sm text-text-muted sm:p-6">
+            <p>Autentifică-te pentru a adăuga un comentariu.</p>
+            <Link
+              href="/sign-in"
+              className="rounded-md border border-primary px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10"
+            >
+              Autentifică-te
+            </Link>
+          </div>
+        )}
+        <Comments comments={comments} currentUserId={user?.id ?? null} />
         {commentsCursor && (
           <IconButton
             label={loadingMore ? "Se încarcă..." : "Încarcă mai multe comentarii"}
@@ -164,7 +173,7 @@ const Comments = ({
   currentUserId,
 }: {
   comments: CommentItem[];
-  currentUserId: string;
+  currentUserId: string | null;
 }) => {
   if (comments.length === 0) return null;
 
@@ -243,7 +252,7 @@ const Comments = ({
                 {formatTimestamp(comment.timestamp)}
               </p>
             </div>
-            {comment.author.id === currentUserId && (
+            {currentUserId && comment.author.id === currentUserId && (
               <IconButton
                 label="Șterge"
                 variant="destructive"

@@ -1,9 +1,9 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
+import { toOwnPostDto } from "~/lib/post-mapper";
 import { posts } from "~/server/db/schema";
 import { notifyMentions } from "~/server/mentions";
-import { invalidateProfileCache } from "~/server/profiles";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
@@ -50,8 +50,10 @@ export async function POST(request: Request) {
         context: "într-o postare",
       });
     }
-    invalidateProfileCache();
-    return NextResponse.json({ post: updated });
+    if (!updated) {
+      return NextResponse.json({ error: "Failed to publish post" }, { status: 500 });
+    }
+    return NextResponse.json({ post: toOwnPostDto(updated) });
   } catch (error) {
     console.error("Error publishing post:", error);
     return NextResponse.json(

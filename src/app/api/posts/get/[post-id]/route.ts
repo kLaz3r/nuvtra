@@ -4,7 +4,6 @@ import { encodeCursor } from "~/lib/cursor";
 import { db } from "~/server/db";
 import { comments, posts, savedPosts } from "~/server/db/schema";
 import { getLikeSummaries, withPostMeta } from "~/server/post-stats";
-import { publishDueScheduledPosts } from "~/server/publish-scheduled";
 import { getUserFromRequest } from "~/server/session";
 import { publicUserColumns } from "~/server/users";
 import { canViewAuthorContent } from "~/server/visibility";
@@ -17,11 +16,8 @@ export async function GET(
 ) {
   try {
     const currentUser = await getUserFromRequest(request);
-    if (!currentUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const viewerId = currentUser?.id ?? null;
 
-    await publishDueScheduledPosts();
     const { "post-id": postId } = await context.params;
     const post = await db.query.posts.findFirst({
       where: eq(posts.id, postId),
@@ -51,12 +47,12 @@ export async function GET(
     if (!post) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
-    const canView = await canViewAuthorContent(currentUser.id, post.authorId);
+    const canView = await canViewAuthorContent(viewerId, post.authorId);
     if (
       !canView ||
       post.deletedAt ||
       post.moderationStatus !== "visible" ||
-      (post.status !== "published" && post.authorId !== currentUser.id)
+      (post.status !== "published" && post.authorId !== viewerId)
     ) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
@@ -75,14 +71,16 @@ export async function GET(
         : null;
 
     const [saved, likeSummaries] = await Promise.all([
-      db.query.savedPosts.findFirst({
-        where: and(
-          eq(savedPosts.userId, currentUser.id),
-          eq(savedPosts.postId, post.id),
-        ),
-        columns: { id: true },
-      }),
-      getLikeSummaries([post.id], currentUser.id),
+      currentUser
+        ? db.query.savedPosts.findFirst({
+            where: and(
+              eq(savedPosts.userId, currentUser.id),
+              eq(savedPosts.postId, post.id),
+            ),
+            columns: { id: true },
+          })
+        : Promise.resolve(undefined),
+      getLikeSummaries([post.id], viewerId),
     ]);
 
     return NextResponse.json({

@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     const targetUser = await db.query.users.findFirst({
       where: (users, { and, eq, isNull }) =>
         and(eq(users.id, followingId), isNull(users.deletedAt)),
-      columns: { id: true },
+      columns: { id: true, username: true },
     });
     if (!targetUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -63,7 +63,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true, duplicate: true });
     }
 
-    invalidateProfileCache();
+    invalidateProfileCache(
+      followerId,
+      currentUser.username,
+      followingId,
+      targetUser.username,
+    );
     await createNotification({
       type: "FOLLOW",
       userId: followingId,

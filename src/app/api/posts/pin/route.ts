@@ -1,8 +1,8 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "~/server/db";
+import { toOwnPostDto } from "~/lib/post-mapper";
 import { posts } from "~/server/db/schema";
-import { invalidateProfileCache } from "~/server/profiles";
 import { getUserFromRequest } from "~/server/session";
 
 export async function POST(request: Request) {
@@ -46,8 +46,10 @@ export async function POST(request: Request) {
       .set({ pinned: nextPinned })
       .where(eq(posts.id, postId))
       .returning();
-    invalidateProfileCache();
-    return NextResponse.json({ pinned: nextPinned, post: updated });
+    return NextResponse.json({
+      pinned: nextPinned,
+      post: updated ? toOwnPostDto(updated) : null,
+    });
   } catch (error) {
     console.error("Error pinning post:", error);
     return NextResponse.json(

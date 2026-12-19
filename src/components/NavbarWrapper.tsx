@@ -1,7 +1,7 @@
 "use client";
 
 import * as PopoverPrimitive from "@radix-ui/react-popover";
-import { CheckCheck, Menu, X } from "lucide-react";
+import { CheckCheck, LogIn, Menu, UserPlus, UserRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { ScrollArea } from "~/components/ui/scroll-area";
 import { Tooltip } from "~/components/ui/tooltip";
 import { signOut, useSession } from "~/lib/auth-client";
 import { startVisibilityAwarePolling } from "~/lib/polling";
+import { subscribeToNotificationEvents } from "~/lib/realtime";
 import { playMessageSound, unlockNotificationSound } from "~/lib/sound";
 import { getDisplayName } from "~/lib/user";
 import { cn } from "~/lib/utils";
@@ -354,7 +355,15 @@ export function NavbarWrapper() {
 
   useEffect(() => {
     if (!userId) return;
-    return startVisibilityAwarePolling(fetchNotifications, 20000);
+    const unsubscribe = subscribeToNotificationEvents(() => {
+      void fetchNotifications();
+    });
+    // Low-frequency polling fallback in case SSE is unavailable or reconnecting.
+    const stopPolling = startVisibilityAwarePolling(fetchNotifications, 60000);
+    return () => {
+      unsubscribe();
+      stopPolling();
+    };
   }, [userId, fetchNotifications]);
 
   const handleMarkAllRead = async () => {
@@ -418,34 +427,40 @@ export function NavbarWrapper() {
                 <AdminIconSVG />
               </NavIconLink>
             )}
-            <NavIconLink href="/creator" label="Creator Studio">
-              <CreatorIconSVG />
-            </NavIconLink>
-            <Tooltip label="Mesaje" side="left">
-              <button
-                type="button"
-                aria-label="Mesaje"
-                aria-expanded={isMessagesOpen}
-                onClick={() => setIsMessagesOpen((prev) => !prev)}
-                className={cn(
-                  "relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-95 [&_svg]:h-5 [&_svg]:w-5",
-                  isMessagesOpen && "bg-primary/15",
-                )}
-              >
-                <MessageIconSVG />
-                {hasUnreadMessages && (
-                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
-                )}
-              </button>
-            </Tooltip>
-            <NavIconLink href="/saved" label="Postări salvate">
-              <BookmarkIconSVG />
-            </NavIconLink>
+            {user && (
+              <>
+                <NavIconLink href="/creator" label="Creator Studio">
+                  <CreatorIconSVG />
+                </NavIconLink>
+                <Tooltip label="Mesaje" side="left">
+                  <button
+                    type="button"
+                    aria-label="Mesaje"
+                    aria-expanded={isMessagesOpen}
+                    onClick={() => setIsMessagesOpen((prev) => !prev)}
+                    className={cn(
+                      "relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-95 [&_svg]:h-5 [&_svg]:w-5",
+                      isMessagesOpen && "bg-primary/15",
+                    )}
+                  >
+                    <MessageIconSVG />
+                    {hasUnreadMessages && (
+                      <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+                    )}
+                  </button>
+                </Tooltip>
+                <NavIconLink href="/saved" label="Postări salvate">
+                  <BookmarkIconSVG />
+                </NavIconLink>
+              </>
+            )}
           </div>
         </div>
 
         <div className="flex flex-col items-center gap-2">
           <ThemeToggle tooltipSide="left" />
+          {user ? (
+            <>
           <PopoverPrimitive.Root
             open={isNotificationsOpen}
             onOpenChange={setIsNotificationsOpen}
@@ -507,7 +522,7 @@ export function NavbarWrapper() {
           </Tooltip>
           <Tooltip label="Profilul meu" side="left">
             <Link
-              href={user?.id ? `/user/${user.id}` : "/feed"}
+              href={`/user/${user.id}`}
               aria-label="Profilul meu"
               className="relative block h-10 w-10"
             >
@@ -517,6 +532,29 @@ export function NavbarWrapper() {
               </Avatar>
             </Link>
           </Tooltip>
+            </>
+          ) : (
+            <>
+              <Tooltip label="Autentificare" side="left">
+                <Link
+                  href="/sign-in"
+                  aria-label="Autentificare"
+                  className="rounded-xl p-2.5 text-primary hover:bg-primary/10"
+                >
+                  <LogIn className="h-5 w-5" />
+                </Link>
+              </Tooltip>
+              <Tooltip label="Creează cont" side="left">
+                <Link
+                  href="/sign-up"
+                  aria-label="Creează cont"
+                  className="rounded-xl p-2.5 text-primary hover:bg-primary/10"
+                >
+                  <UserPlus className="h-5 w-5" />
+                </Link>
+              </Tooltip>
+            </>
+          )}
         </div>
       </nav>
 
@@ -531,19 +569,23 @@ export function NavbarWrapper() {
           <MobileBottomLink href="/search" label="Căutare">
             <SearchIconSVG />
           </MobileBottomLink>
-          <MobileBottomLink href="/creator" label="Creator Studio">
-            <CreatorIconSVG />
-          </MobileBottomLink>
-          <MobileBottomLink
-            href="/messages"
-            label="Mesaje"
-            showDot={hasUnreadMessages}
-          >
-            <MessageIconSVG />
-          </MobileBottomLink>
-          <MobileBottomLink href="/saved" label="Postări salvate">
-            <BookmarkIconSVG />
-          </MobileBottomLink>
+          {user && (
+            <>
+              <MobileBottomLink href="/creator" label="Creator Studio">
+                <CreatorIconSVG />
+              </MobileBottomLink>
+              <MobileBottomLink
+                href="/messages"
+                label="Mesaje"
+                showDot={hasUnreadMessages}
+              >
+                <MessageIconSVG />
+              </MobileBottomLink>
+              <MobileBottomLink href="/saved" label="Postări salvate">
+                <BookmarkIconSVG />
+              </MobileBottomLink>
+            </>
+          )}
           <button
             type="button"
             aria-label="Deschide meniul"
@@ -552,31 +594,39 @@ export function NavbarWrapper() {
             className="relative flex h-11 w-11 items-center justify-center rounded-xl transition-all duration-150 hover:bg-primary/10 active:scale-90"
           >
             <Menu className="h-6 w-6 text-accent" />
-            {hasUnread && (
+            {user && hasUnread && (
               <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
             )}
           </button>
-          <Link
-            href={user?.id ? `/user/${user.id}` : "/feed"}
-            aria-label="Profilul meu"
-            className="relative flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-primary/40 transition-transform active:scale-95"
-          >
-            <Avatar className="h-8 w-8">
-              <AvatarImage src={avatarUrl} alt="Profile" />
-              <AvatarFallback>{initial}</AvatarFallback>
-            </Avatar>
-          </Link>
+          {user ? (
+            <Link
+              href={`/user/${user.id}`}
+              aria-label="Profilul meu"
+              className="relative flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-primary/40 transition-transform active:scale-95"
+            >
+              <Avatar className="h-8 w-8">
+                <AvatarImage src={avatarUrl} alt="Profile" />
+                <AvatarFallback>{initial}</AvatarFallback>
+              </Avatar>
+            </Link>
+          ) : (
+            <MobileBottomLink href="/sign-in" label="Autentificare">
+              <LogIn className="h-6 w-6 text-primary" />
+            </MobileBottomLink>
+          )}
         </div>
       </nav>
 
-      <DirectMessagesPanel
-        open={isMessagesOpen}
-        openUserId={messageTargetUserId}
-        onClose={() => {
-          setIsMessagesOpen(false);
-          setMessageTargetUserId(null);
-        }}
-      />
+      {user && (
+        <DirectMessagesPanel
+          open={isMessagesOpen}
+          openUserId={messageTargetUserId}
+          onClose={() => {
+            setIsMessagesOpen(false);
+            setMessageTargetUserId(null);
+          }}
+        />
+      )}
 
       {isMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true">
@@ -589,19 +639,27 @@ export function NavbarWrapper() {
           <aside className="absolute right-0 top-0 flex h-full w-80 max-w-[88vw] animate-slide-in-right flex-col gap-4 overflow-y-auto border-l border-primary/30 bg-background p-5 shadow-2xl">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
-                <Avatar className="h-11 w-11">
-                  <AvatarImage src={avatarUrl} alt="Profile" />
-                  <AvatarFallback>{initial}</AvatarFallback>
-                </Avatar>
+                {user ? (
+                  <Avatar className="h-11 w-11">
+                    <AvatarImage src={avatarUrl} alt="Profile" />
+                    <AvatarFallback>{initial}</AvatarFallback>
+                  </Avatar>
+                ) : (
+                  <div className="flex h-11 w-11 items-center justify-center rounded-full border border-primary/40 text-primary">
+                    <UserRound className="h-5 w-5" />
+                  </div>
+                )}
                 <div className="min-w-0">
                   <p className="flex items-center gap-1.5 truncate font-semibold">
-                    {getDisplayName(user?.name, user?.username) || "Utilizator"}
+                    {user
+                      ? getDisplayName(user.name, user.username) || "Utilizator"
+                      : "Vizitator"}
                     {user?.location && (
                       <CountryLabel location={user.location} showName={false} />
                     )}
                   </p>
                   <p className="truncate text-xs text-text-muted">
-                    @{user?.username ?? ""}
+                    {user ? `@${user.username ?? ""}` : "Doar vizualizare"}
                   </p>
                 </div>
               </div>
@@ -620,38 +678,55 @@ export function NavbarWrapper() {
             <div className="flex flex-col gap-1">
               <MobileNavLink href="/feed" label="Acasă" icon={<HomeIconSVG />} onClick={() => setIsMenuOpen(false)} />
               <MobileNavLink href="/search" label="Căutare" icon={<SearchIconSVG />} onClick={() => setIsMenuOpen(false)} />
-              <MobileNavLink href="/messages" label="Mesaje" icon={<MessageIconSVG />} onClick={() => setIsMenuOpen(false)} />
-              <MobileNavLink href="/saved" label="Postări salvate" icon={<BookmarkIconSVG />} onClick={() => setIsMenuOpen(false)} />
-              <MobileNavLink href="/creator" label="Creator Studio" icon={<CreatorIconSVG />} onClick={() => setIsMenuOpen(false)} />
-              {isAdmin && (
-                <MobileNavLink href="/admin" label="Admin Dashboard" icon={<AdminIconSVG />} onClick={() => setIsMenuOpen(false)} />
+              {user ? (
+                <>
+                  <MobileNavLink href="/messages" label="Mesaje" icon={<MessageIconSVG />} onClick={() => setIsMenuOpen(false)} />
+                  <MobileNavLink href="/saved" label="Postări salvate" icon={<BookmarkIconSVG />} onClick={() => setIsMenuOpen(false)} />
+                  <MobileNavLink href="/creator" label="Creator Studio" icon={<CreatorIconSVG />} onClick={() => setIsMenuOpen(false)} />
+                  {isAdmin && (
+                    <MobileNavLink href="/admin" label="Admin Dashboard" icon={<AdminIconSVG />} onClick={() => setIsMenuOpen(false)} />
+                  )}
+                  <MobileNavLink href="/settings" label="Setări profil" icon={<UserIcon />} onClick={() => setIsMenuOpen(false)} />
+                </>
+              ) : (
+                <>
+                  <MobileNavLink href="/sign-in" label="Autentificare" icon={<LogIn className="h-5 w-5" />} onClick={() => setIsMenuOpen(false)} />
+                  <MobileNavLink href="/sign-up" label="Creează cont" icon={<UserPlus className="h-5 w-5" />} onClick={() => setIsMenuOpen(false)} />
+                </>
               )}
-              <MobileNavLink href="/settings" label="Setări profil" icon={<UserIcon />} onClick={() => setIsMenuOpen(false)} />
             </div>
 
-            <div className="border-t border-primary/20 pt-4">
-              <NotificationsPanel
-                notifications={notifications}
-                isLoading={isLoading}
-                onMarkAllRead={() => void handleMarkAllRead()}
-                onClose={() => setIsMenuOpen(false)}
-                scrollClassName="max-h-56"
-              />
-            </div>
+            {user && (
+              <div className="border-t border-primary/20 pt-4">
+                <NotificationsPanel
+                  notifications={notifications}
+                  isLoading={isLoading}
+                  onMarkAllRead={() => void handleMarkAllRead()}
+                  onClose={() => setIsMenuOpen(false)}
+                  scrollClassName="max-h-56"
+                />
+              </div>
+            )}
 
             <div className="mt-auto flex flex-col gap-2 border-t border-primary/20 pt-4">
               <div className="flex items-center justify-between rounded-md px-2 py-1.5">
                 <span className="text-sm font-medium">Temă</span>
                 <ThemeToggle tooltipSide="left" />
               </div>
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold text-red-400 hover:bg-red-500/10"
-              >
-                <LogoutIconSVG />
-                <span>Deconectare</span>
-              </button>
+              {user ? (
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-sm font-semibold text-red-400 hover:bg-red-500/10"
+                >
+                  <LogoutIconSVG />
+                  <span>Deconectare</span>
+                </button>
+              ) : (
+                <p className="px-2 text-xs text-text-muted">
+                  Mod vizitator: poți doar vizualiza conținutul public.
+                </p>
+              )}
             </div>
           </aside>
         </div>
